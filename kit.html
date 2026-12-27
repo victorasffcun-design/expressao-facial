@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kit de personagens</title>
+<style>
+body{margin:0;font:14px system-ui,sans-serif;background:#1d232b;color:#eee}
+header{padding:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
+label{display:flex;flex-direction:column;font-size:12px;color:#aab}
+select,input,button{font:14px system-ui;padding:4px;background:#2c343f;color:#eee;border:1px solid #475;border-radius:5px}
+input{width:80px}
+main{display:flex;flex-wrap:wrap;gap:10px;padding:10px}
+#grande{background:#8fa3ab;border-radius:10px;max-width:100%;height:auto}
+#galeria{display:flex;flex-wrap:wrap;gap:6px;flex:1;min-width:260px;align-content:flex-start}
+#galeria canvas{background:#8fa3ab;border-radius:8px;cursor:pointer;width:150px;height:165px}
+#ficha{width:100%;font:12px monospace;color:#9cb;word-break:break-word}
+</style></head><body>
+<header id="controles"></header>
+<main><div><canvas id="grande" width="480" height="520"></canvas><br>
+<label>expressão<select id="expr"></select></label></div><div id="galeria"></div><div id="ficha"></div></main>
+<script src="rosto.js"></script><script src="kit.js"></script><script src="expressoes.js"></script>
+<script>
+const q = new URLSearchParams(location.search);
+const est = { idade: q.get('idade') || 'crianca', sexo: q.get('sexo') || 'f', semente: +(q.get('semente') || 1) };
+const listas = { idade: Object.keys(Kit.IDADES), sexo: ['f', 'm'], rosto: Object.keys(Kit.ROSTOS), olhos: Object.keys(Kit.OLHOS), iris: Object.keys(Kit.IRIS), sobrancelhas: Object.keys(Kit.SOBRANCELHAS), nariz: Object.keys(Kit.NARIZES), boca: Object.keys(Kit.BOCAS), dentes: Object.keys(Kit.DENTES), penteado: Kit.PENTEADOS, cabelo: Object.keys(Kit.CORES_CABELO), barba: Kit.BARBAS, tipoBigode: Kit.BIGODES, bigode: ['sim', 'nao'], pele: Object.keys(Kit.PELES), marcas: Kit.MARCAS };
+const $ = (id) => document.getElementById(id);
+const barra = $('controles');
+for (const nome in listas) {
+  const l = document.createElement('label'); l.textContent = nome;
+  const s = document.createElement('select'); s.id = 'op-' + nome;
+  if (nome !== 'idade' && nome !== 'sexo') s.add(new Option(nome === 'marcas' ? '(sorteadas)' : '(sorteio)', ''));
+  if (nome === 'marcas') s.add(new Option('nenhuma', '-'));
+  for (const v of listas[nome]) s.add(new Option(nome === 'idade' ? Kit.IDADES[v].nome : nome === 'sexo' ? (v === 'f' ? 'feminino' : 'masculino') : v.replace(/_/g, ' '), v));
+  s.value = est[nome] || '';
+  s.onchange = () => { if (s.value) est[nome] = s.value; else delete est[nome]; tudo(); };
+  l.appendChild(s); barra.appendChild(l);
+}
+const botao = document.createElement('button'); botao.textContent = 'sortear outros';
+botao.onclick = () => { est.semente += 12; tudo(); }; barra.appendChild(botao);
+const ex = $('expr'); ex.add(new Option('neutro', ''));
+for (const e of EXPRESSOES) ex.add(new Option(e.nome_pt, e.id));
+ex.value = q.get('expr') || ''; ex.onchange = () => tudo();
+
+function opcoes(semente) {
+  const o = Object.assign({}, est, { semente });
+  if (o.bigode) o.bigode = o.bigode === 'sim';
+  if (o.marcas) o.marcas = o.marcas === '-' ? [] : [o.marcas];
+  return o;
+}
+function desenha(cv, ficha, escala) {
+  const c = cv.getContext('2d'); c.clearRect(0, 0, cv.width, cv.height);
+  const e = EXPRESSOES.find((x) => x.id === ex.value);
+  c.save(); c.translate(cv.width / 2, cv.height * 0.45); c.scale(escala * ficha.escala, escala * ficha.escala);
+  Rosto.desenhar(c, e ? e.canais : {}, ficha); c.restore();
+}
+function tudo() {
+  const f = Kit.criar(opcoes(est.semente));
+  desenha($('grande'), f, 1.15);
+  $('ficha').textContent = 'Kit.criar(' + JSON.stringify(Object.assign({ idade: f.idade, sexo: f.sexo, semente: f.semente }, f.escolha)) + ')';
+  const g = $('galeria'); g.innerHTML = '';
+  for (let i = 0; i < 12; i++) {
+    const cv = document.createElement('canvas'); cv.width = 300; cv.height = 330;
+    desenha(cv, Kit.criar(opcoes(est.semente + i)), 0.72);
+    cv.onclick = () => { est.semente += i; tudo(); };
+    g.appendChild(cv);
+  }
+}
+tudo();
+</script></body></html>

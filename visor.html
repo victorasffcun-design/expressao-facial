@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Expressões faciais — visor</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#16181d;color:#e9e9ee;font:14px/1.4 system-ui,Segoe UI,sans-serif}
+button,select,input,textarea{font:inherit;color:inherit;background:#262a33;border:1px solid #3a404c;border-radius:6px;padding:6px 9px}
+button{cursor:pointer}button.on{background:#3b5bdb;border-color:#5c7cfa}
+input[type=range],input[type=checkbox]{padding:0;border:0;background:none;accent-color:#5c7cfa}
+#aviso{display:none;background:#5c3b00;padding:8px 12px}
+#app{display:grid;grid-template-columns:230px minmax(0,1fr) 380px;flex:1;min-height:0}
+@media(min-width:801px){body{display:flex;flex-direction:column;height:100vh}}
+#app.semcorpo{grid-template-columns:230px minmax(0,1fr)}
+#app.semcorpo #corpo{display:none}
+aside,main,#corpo{min-width:0;min-height:0}
+aside{display:flex;flex-direction:column;border-right:1px solid #2c313b;padding:8px;gap:8px}
+#lista{overflow:auto;flex:1}
+#lista h3{margin:10px 2px 4px;font-size:12px;text-transform:uppercase;color:#98a2b3}
+#lista button{display:block;width:100%;text-align:left;margin-bottom:3px}
+main{overflow:auto;padding:8px 12px}
+.linha{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
+.linha input[type=range]{flex:1;min-width:90px}
+#telas{display:flex;gap:8px;height:clamp(260px,52vh,620px)}
+.tela{flex:1;min-width:0;display:flex;flex-direction:column;background:#22262e;border-radius:10px;overflow:hidden}
+.tela span{text-align:center;color:#98a2b3;font-size:12px;padding:3px}
+.tela canvas{flex:1;width:100%;min-height:0}
+#telaFixa{display:none}
+h2{margin:2px 0;font-size:18px}
+#nota{color:#98a2b3;min-height:1.4em}
+textarea{flex:1;min-width:160px;resize:vertical}
+details{margin:8px 0;border:1px solid #2c313b;border-radius:8px;padding:6px 10px}
+summary{cursor:pointer}
+#sliders{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:2px 14px;margin-top:6px}
+#sliders label{display:grid;grid-template-columns:100px 1fr 40px;gap:6px;align-items:center;font-size:12px}
+#sliders label.manual{color:#91a7ff}
+#sliders input{width:100%}
+#corpo{display:flex;flex-direction:column;border-left:1px solid #2c313b;padding:8px;gap:6px}
+#janela{flex:1;min-height:0;position:relative;overflow:hidden;border-radius:8px;background:#22262e}
+#corpo iframe{position:absolute;top:0;border:0;transform-origin:0 0}
+@media(max-width:800px){
+ #app,#app.semcorpo{display:flex;flex-direction:column;height:auto}
+ aside{border:0;border-bottom:1px solid #2c313b}#lista{max-height:22vh}
+ main{overflow:visible}#telas{height:46vh}
+ #corpo{border:0;height:75vh}
+}
+</style>
+</head>
+<body>
+<div id="aviso" role="alert"></div>
+<div id="app" class="semcorpo">
+<aside>
+ <input id="busca" type="search" placeholder="Buscar expressão…" aria-label="Buscar expressão">
+ <div id="lista"></div>
+</aside>
+<main>
+ <div class="linha"><h2 id="nome">—</h2><span style="flex:1"></span>
+  <select id="pers" aria-label="Personagem"><option value="crianca">Criança</option><option value="mulher">Mulher</option><option value="homem">Homem</option><option value="velha">Velha</option></select>
+  <button id="comparar">Antes e depois</button><button id="verCorpo">Corpo</button></div>
+ <div id="nota"></div>
+ <div id="telas">
+  <div class="tela" id="telaFixa"><span>Antes: cara fixa (troca de uma vez)</span><canvas id="cFixa"></canvas></div>
+  <div class="tela"><span id="rotulo">Com motor</span><canvas id="c"></canvas></div>
+ </div>
+ <div class="linha"><button id="tocar" style="min-width:90px">Pausar</button>
+  <input id="tempo" type="range" min="0" max="1" step="0.01" value="0" aria-label="Linha do tempo"><span id="relogio"></span>
+  <select id="vel" aria-label="Velocidade"><option value="0.25">0,25×</option><option value="0.5">0,5×</option><option value="1" selected>1×</option><option value="1.5">1,5×</option><option value="2">2×</option></select></div>
+ <div class="linha">Intensidade <input id="intens" type="range" min="0" max="1" step="0.05" value="1" aria-label="Intensidade"><span id="pct">100%</span></div>
+ <div class="linha"><textarea id="frase" rows="2" placeholder="Digite uma frase para ver a boca falar…" aria-label="Frase"></textarea>
+  <button id="falar">Falar</button><button id="calar">Parar fala</button></div>
+ <details><summary>Todos os canais (ajuste manual)</summary>
+  <div class="linha"><button id="limpar">Voltar ao automático</button><small>E/D = esquerda/direita do personagem.</small></div>
+  <div id="sliders"></div></details>
+</main>
+<section id="corpo">
+ <div class="linha" style="margin:0"><b>Movimento do corpo</b><select id="clipe" aria-label="Movimento" style="flex:1;min-width:0"></select></div>
+ <div id="semCorpo" hidden>Esta expressão não tem movimento de corpo ligado.</div>
+ <div id="janela"><iframe id="quadro" title="Movimento do corpo"></iframe></div>
+</section>
+</div>
+<script>
+var FALTAM=[];
+(function(){var t=new URLSearchParams(location.search).has('teste');
+['rosto','expressoes','motor','boca'].forEach(function(n){var f=t?'.enxame/2026-12-27/V-'+n+'.teste.js':n+'.js';
+document.write('<script src="'+f+'" onerror="FALTAM.push(\''+n+'.js\')"><\/script>');});})();
+</script>
+<script>
+'use strict';
+const $=s=>document.querySelector(s), P=new URLSearchParams(location.search);
+const UM=['sobr_int_E','sobr_int_D','sobr_ext_E','sobr_ext_D','palp_sup_E','palp_sup_D','olhar_x','olhar_y','pupila','boca_canto_E','boca_canto_D','boca_larga','cab_giro','cab_incl','cab_tomba'];
+const ZERO=['sobr_franzir','palp_inf_E','palp_inf_D','bochecha','nariz','mand_abre','boca_bico','labio_sup','labio_inf','labio_aperta','lingua','dentes','rubor','palidez','lagrima','suor'];
+const EXP=Array.isArray(window.EXPRESSOES)?window.EXPRESSOES:[];
+const INI=0.4;
+let atual=null,t=0,tocando=true,palavras=null,manual={},antes=null;
+const problemas=new Set(FALTAM.map(f=>'Arquivo não carregou: '+f));
+function avisar(m){if(m)problemas.add(m);const a=$('#aviso');a.textContent=[...problemas].join(' · ');a.style.display=problemas.size?'block':'none';}
+if(!window.Rosto)avisar('Sem o desenho do rosto (rosto.js).');
+if(!EXP.length)avisar('Sem lista de expressões (expressoes.js).');
+if(!window.Motor)avisar('Sem motor: a animação usa a cara fixa.');
+if(!window.Boca)avisar('Sem boca.js: a fala está desligada.');
+
+const tp=e=>Object.assign({entra:.4,segura:1.5,sai:.6},e&&e.tempo);
+const durExp=e=>{const x=tp(e);return x.entra+x.segura+x.sai;};
+const total=()=>Math.max(INI+durExp(atual)+.6,palavras&&palavras.length?palavras[palavras.length-1].e+.4:0);
+const fixa=(tt,i)=>{const o={};if(atual&&tt>=INI&&tt<INI+durExp(atual))for(const k in atual.canais)o[k]=atual.canais[k]*i;return o;};
+function comMotor(tt,i){
+ if(window.Motor&&atual){try{return Object.assign({},Motor.rostoNoTempo([{id:atual.id,t:INI,dur:tp(atual).entra+tp(atual).segura,intensidade:i}],tt,EXP,palavras&&window.Boca?{fala:x=>Boca.canais(palavras,x)}:{}));}
+  catch(e){avisar('Erro no motor: '+e.message);}}
+ return fixa(tt,i);
+}
+/* o motor já mistura a fala com a emoção; só a cara fixa recebe a boca por cima */
+function juntarBoca(c,tt,semMotor){
+ if(palavras&&window.Boca&&(semMotor||!window.Motor)){try{Object.assign(c,Boca.canais(palavras,tt));}catch(e){avisar('Erro na boca: '+e.message);}}
+ return Object.assign(c,manual);
+}
+function pintar(cv,c){
+ const r=cv.getBoundingClientRect(),d=window.devicePixelRatio||1,w=Math.round(r.width*d),h=Math.round(r.height*d);
+ if(!w||!h)return;
+ if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}
+ const x=cv.getContext('2d');x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,w,h);
+ const esc=Math.min(w/460,h/480);x.setTransform(esc,0,0,esc,w/2,h/2);
+ if(!window.Rosto){x.fillStyle='#98a2b3';x.font='24px sans-serif';x.textAlign='center';x.fillText('rosto.js indisponível',0,0);return;}
+ x.save();try{Rosto.desenhar(x,c,$('#pers').value);}catch(e){avisar('Erro no rosto: '+e.message);}x.restore();
+}
+const canaisUI={};
+for(const k of UM.concat(ZERO)){
+ const l=document.createElement('label');
+ l.innerHTML='<span></span><input type="range" step="0.01" min="'+(UM.includes(k)?-1:0)+'" max="1" value="0"><output>0</output>';
+ l.firstChild.textContent=k;const i=l.children[1];
+ i.oninput=()=>{manual[k]=+i.value;l.className='manual';desenhar();};
+ $('#sliders').appendChild(l);canaisUI[k]=l;
+}
+function desenhar(){
+ const i=+$('#intens').value,tot=total(),c=juntarBoca(comMotor(t,i),t);
+ pintar($('#c'),c);
+ if($('#telaFixa').style.display==='flex')pintar($('#cFixa'),juntarBoca(fixa(t,i),t,true));
+ $('#tempo').max=tot;$('#tempo').value=t;
+ $('#relogio').textContent=t.toFixed(2)+' / '+tot.toFixed(2)+' s';
+ $('#pct').textContent=Math.round(i*100)+'%';
+ for(const k in canaisUI){const l=canaisUI[k],v=c[k]||0;if(!(k in manual))l.children[1].value=v;l.children[2].textContent=v.toFixed(2);}
+}
+function botao(){$('#tocar').textContent=tocando?'Pausar':'Tocar';}
+function quadro(){
+ const q=$('#quadro'),id=$('#clipe').value,aberto=!$('#app').classList.contains('semcorpo');
+ $('#semCorpo').hidden=!!id;$('#janela').style.display=id?'':'none';
+ ajustarQuadro();
+ const src=aberto&&id?'../movimento-humano/visor.html?id='+encodeURIComponent(id):'about:blank';
+ if(q.getAttribute('src')!==src)q.setAttribute('src',src);
+}
+/* o visor de movimentos tem lista fixa de 290px à esquerda: corta a lista e reduz o resto para caber */
+function ajustarQuadro(){
+ const j=$('#janela'),q=$('#quadro'),W=j.clientWidth,H=j.clientHeight,esc=Math.min(1,W/520),CORTE=291;
+ if(!W)return;
+ q.style.width=(W/esc+CORTE)+'px';q.style.height=(H/esc)+'px';q.style.left=(-CORTE*esc)+'px';q.style.transform='scale('+esc+')';
+}
+function escolher(e){
+ atual=e;t=0;manual={};
+ for(const k in canaisUI)canaisUI[k].className='';
+ $('#nome').textContent=e?e.nome_pt:'—';$('#nota').textContent=e&&e.nota||'';
+ $('#clipe').replaceChildren(...((e&&e.corpo)||[]).map(id=>new Option(id,id)));
+ document.querySelectorAll('#lista button').forEach(b=>b.classList.toggle('on',!!e&&b.dataset.id===e.id));
+ quadro();desenhar();
+}
+const limpo=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+function listar(){
+ const q=limpo($('#busca').value),grupos=new Map();
+ for(const e of EXP){if(!limpo(e.nome_pt+' '+e.categoria+' '+e.id).includes(q))continue;
+  const g=e.categoria||'Outras';if(!grupos.has(g))grupos.set(g,[]);grupos.get(g).push(e);}
+ const L=$('#lista');L.replaceChildren();
+ for(const [g,es] of grupos){const h=document.createElement('h3');h.textContent=g+' ('+es.length+')';L.appendChild(h);
+  for(const e of es){const b=document.createElement('button');b.textContent=e.nome_pt;b.dataset.id=e.id;b.classList.toggle('on',e===atual);
+   b.onclick=()=>{tocando=true;botao();escolher(e);};L.appendChild(b);}}
+ if(!grupos.size)L.textContent=EXP.length?'Nada encontrado.':'Sem expressões.';
+}
+/* tempos estimados: ~75 ms por letra, pausa maior na pontuação */
+function estimar(txt){
+ let s=INI;const r=[];
+ for(const bruto of txt.split(/\s+/)){const w=bruto.replace(/[^\p{L}\p{N}]/gu,'');if(!w)continue;
+  const d=Math.max(.16,w.length*.075);r.push({w,s,e:s+d});
+  s+=d+(/[.!?…]$/.test(bruto)?.4:/[,;:]$/.test(bruto)?.22:.05);}
+ return r;
+}
+$('#busca').oninput=listar;
+$('#pers').onchange=desenhar;
+$('#intens').oninput=desenhar;
+$('#tempo').oninput=()=>{t=+$('#tempo').value;tocando=false;botao();desenhar();};
+$('#tocar').onclick=()=>{tocando=!tocando;botao();};
+$('#limpar').onclick=()=>{manual={};for(const k in canaisUI)canaisUI[k].className='';desenhar();};
+$('#falar').onclick=()=>{const p=estimar($('#frase').value);if(!p.length)return;palavras=p;t=0;tocando=true;botao();desenhar();};
+$('#calar').onclick=()=>{palavras=null;t=Math.min(t,total());desenhar();};
+function alternarComparar(){const on=$('#comparar').classList.toggle('on');$('#telaFixa').style.display=on?'flex':'none';desenhar();}
+$('#comparar').onclick=alternarComparar;
+function alternarCorpo(){const fechado=$('#app').classList.toggle('semcorpo');$('#verCorpo').classList.toggle('on',!fechado);quadro();desenhar();}
+$('#verCorpo').onclick=()=>{alternarCorpo();if(innerWidth<=800&&!$('#app').classList.contains('semcorpo'))$('#corpo').scrollIntoView({behavior:'smooth'});};
+$('#clipe').onchange=quadro;
+addEventListener('resize',()=>{ajustarQuadro();desenhar();});
+
+if([...$('#pers').options].some(o=>o.value===P.get('personagem')))$('#pers').value=P.get('personagem');
+listar();avisar();
+const pedida=EXP.find(e=>e.id===P.get('id'));
+if(P.get('id')&&!pedida&&EXP.length)avisar('Id não encontrado: '+P.get('id'));
+if(innerWidth>800)alternarCorpo();
+if(P.has('comparar'))alternarComparar();
+escolher(pedida||EXP[0]||null);
+if(P.get('frase')){$('#frase').value=P.get('frase');palavras=estimar(P.get('frase'));desenhar();}
+if(P.has('t')){t=Math.min(Math.max(+P.get('t')||0,0),total());tocando=false;botao();desenhar();}
+let ultimo=null;
+requestAnimationFrame(function passo(agora){
+ if(ultimo!==null&&tocando){t+=Math.min((agora-ultimo)/1000,.1)*+$('#vel').value;if(t>total())t=0;desenhar();}
+ ultimo=agora;requestAnimationFrame(passo);
+});
+desenhar();
+</script>
+</body>
+</html>
