@@ -39,14 +39,17 @@
   const elipse = (x, y, rx, ry, a = 0) => { const p = new Path2D(); p.ellipse(x, y, rx, ry, a, 0, TAU); const m = Math.max(rx, ry); return { p, x0: x - m, y0: y - m, x1: x + m, y1: y + m }; };
   /** sombra (ou luz) que entra pela borda. shadowBlur/offset não seguem a transformação: k = escala atual */
   function dentro(c, f, cor, borra, dx, dy) {
-    const m = 90 + borra * 2, q = new Path2D(), t = c.getTransform(), k = Math.hypot(t.a, t.b), cs = t.a / k, sn = t.b / k;
+    const m = 90 + borra * 2, q = new Path2D(), t = c.getTransform(), k = Math.hypot(t.a, t.b), vira = t.a * t.d - t.b * t.c < 0, cs = (vira ? t.d : t.a) / k, sn = (vira ? -t.c : t.b) / k; // canvas espelhado: a luz continua do mesmo lado
     q.rect(f.x0 - m, f.y0 - m, f.x1 - f.x0 + m * 2, f.y1 - f.y0 + m * 2); q.addPath(f.p);
     c.save(); c.shadowColor = cor; c.shadowBlur = borra * k; c.shadowOffsetX = (dx * cs - dy * sn) * k; c.shadowOffsetY = (dx * sn + dy * cs) * k; c.fillStyle = '#000'; c.fill(q, 'evenodd'); c.restore();
   }
+  // desenho feito com c.scale(-1, 1): o degradê vira junto e a luz continua vindo da esquerda
+  let espelho = false;
+  function espelhado(sim, f) { const antes = espelho; espelho = !!sim; try { f(); } finally { espelho = antes; } }
   function volume(c, f, t, o = {}, extra) {
-    const w = f.x1 - f.x0, h = f.y1 - f.y0;
+    const w = f.x1 - f.x0, h = f.y1 - f.y0, ga = espelho ? 0.8 : 0.2;
     c.save(); c.clip(f.p);
-    const g = c.createLinearGradient(f.x0 + w * 0.2, f.y0, f.x0 + w * 0.8, f.y1); g.addColorStop(0, css(t.luz)); g.addColorStop(0.42, css(t.base)); g.addColorStop(1, css(mis(t.base, t.sombra, 0.75)));
+    const g = c.createLinearGradient(f.x0 + w * ga, f.y0, f.x0 + w * (1 - ga), f.y1); g.addColorStop(0, css(t.luz)); g.addColorStop(0.42, css(t.base)); g.addColorStop(1, css(mis(t.base, t.sombra, 0.75)));
     c.fillStyle = g; c.fillRect(f.x0 - 8, f.y0 - 8, w + 16, h + 16);
     if (extra) extra();
     const b = Math.min(34, Math.min(w, h) * 0.3);
@@ -96,15 +99,100 @@
   function ler(canais) { const k = {}; NOMES.forEach((n, i) => { const v = +(canais && canais[n]) || 0; k[n] = lim(v, i < SINAL ? -1 : 0, 1); }); return k; }
 
   // ------------------------------------------------------------ cabeça
+  // Ficha com queixoTipo = rosto do kit (geometria completa). Sem queixoTipo = os 4 fixos, desenho de sempre.
+  // px/py mexem no maxilar, bx/by na quina do queixo, meio = quanto o centro passa de q
+  const QUEIXOS = {
+    redondo:  { px: 1, py: 1, bx: (j) => 0.24 + j * 0.16, by: 0.97, meio: 2 },
+    pontudo:  { px: 0.92, py: 0.97, bx: () => 0.19, by: 0.98, meio: 6 },
+    quadrado: { px: 1.03, py: 1.03, bx: (j) => 0.37 + j * 0.12, by: 1, meio: 2 },
+    furo:     { px: 1, py: 1.02, bx: (j) => 0.27 + j * 0.13, by: 1.01, meio: -1 },
+    recuado:  { px: 1.04, py: 0.98, bx: (j) => 0.33 + j * 0.1, by: 0.93, meio: -4 },
+    duplo:    { px: 1, py: 0.96, bx: (j) => 0.25 + j * 0.12, by: 0.95, meio: 0 },
+    saliente: { px: 0.94, py: 0.95, bx: (j) => 0.28 + j * 0.08, by: 0.98, meio: 5 }
+  };
+  const alturaCranio = (F, crianca) => (F.cranio || (crianca ? 104 : 100)) * (F.testaAlt || 1);
+  /** contorno de um lado (s = 1 ou -1), de cima para baixo; folga = para fora (barba) */
+  function ladoCabeca(F, u, q, s, crianca, folga = 0) {
+    const W = F.larg, j = F.mand, cr = alturaCranio(F, crianca), te = F.testa || 1, bo = F.boch || 1, Q = QUEIXOS[F.queixoTipo] || QUEIXOS.redondo, f = Math.max(0, s * u), t = Math.max(0, -s * u);
+    // rosto do kit: topo redondo (um ponto a mais no alto) e maxilar que acompanha a bochecha
+    const kit = !!F.queixoTipo, tw = F.topoW || 0.46, topo = kit ? [[W * tw, -cr * 0.94], [W * mix(tw, 0.95 * te, 0.64), -cr * 0.73]] : [[W * 0.56, -cr * 0.9]], mx = Q.px * (kit ? 1 + (bo - 1) * 0.6 : 1);
+    return [...topo, [W * (0.95 * te - f * 0.05 + t * 0.08), -cr * 0.42], [W * (1 - f * 0.05 + t * 0.06) + folga * 0.2, 4], [W * (0.955 * bo - t * 0.02) + folga * 0.6, 36 + (F.bochY || 0)], [W * ((0.6 + j * 0.24) * mx - f * 0.03 - t * 0.04) + folga, q * 0.74 * Q.py + folga * 0.6], [W * Q.bx(j) + folga, q * Q.by + folga]].map(([x, y], i) => [s * x + u * (kit ? [-6, -5, -4, 0, 6, 16, 22] : [-6, -4, 0, 6, 16, 22])[i], y]);
+  }
+  /** meia largura do rosto na altura y */
+  function larguraEm(F, q, y, crianca) {
+    const p = ladoCabeca(F, 0, q, 1, crianca);
+    for (let i = 1; i < p.length; i++) if (y <= p[i][1]) return mix(p[i - 1][0], p[i][0], lim((y - p[i - 1][1]) / (p[i][1] - p[i - 1][1] || 1)));
+    return p[p.length - 1][0];
+  }
   function formaCabeca(F, u, q, crianca) {
-    const W = F.larg, j = F.mand, cr = F.cranio || (crianca ? 104 : 100), te = F.testa || 1, bo = F.boch || 1;
-    const lado = (s) => { const f = Math.max(0, s * u), t = Math.max(0, -s * u); return [[W * 0.56, -cr * 0.9], [W * (0.95 * te - f * 0.05 + t * 0.08), -cr * 0.42], [W * (1 - f * 0.05 + t * 0.06), 4], [W * (0.955 * bo - t * 0.02), 36], [W * (0.6 + j * 0.24 - f * 0.03 - t * 0.04), q * 0.74], [W * (0.24 + j * 0.16), q * 0.97]].map(([x, y], i) => [s * x + u * [-6, -4, 0, 6, 16, 22][i], y]); };
-    return macia([[-u * 6, -cr], ...lado(1), [u * 23, q + 2], ...lado(-1).reverse()]);
+    const meio = (QUEIXOS[F.queixoTipo] || QUEIXOS.redondo).meio;
+    const pts = [[-u * 6, -alturaCranio(F, crianca)], ...ladoCabeca(F, u, q, 1, crianca), [u * 23, q + meio], ...ladoCabeca(F, u, q, -1, crianca).reverse()];
+    const final = F.queixoTipo ? suave(pts) : pts;
+    return Object.assign(macia(final), { pts: final });
+  }
+  /** até onde o contorno pronto vai do lado l (1 ou -1) na altura y */
+  function bordaEm(pts, y, l) {
+    let m = -Infinity;
+    pts.forEach((a, i) => { const b = pts[(i + 1) % pts.length]; if ((a[1] <= y) !== (b[1] <= y)) m = Math.max(m, l * mix(a[0], b[0], (y - a[1]) / (b[1] - a[1]))); });
+    return m;
+  }
+  /** contorno sem quina: percorre a curva em passos iguais e tira a média com os vizinhos (borra = raio em unidades) */
+  function suave(pts, borra = 15, total = 72) {
+    const n = pts.length, q = (i) => pts[(i + n) % n], d = [];
+    for (let i = 0; i < n; i++) { const a = q(i - 1), b = q(i), c = q(i + 1), e = q(i + 2); for (let j = 0; j < 12; j++) { const s = j / 12, s2 = s * s, s3 = s2 * s; d.push([0, 1].map((k) => 0.5 * (2 * b[k] + (c[k] - a[k]) * s + (2 * a[k] - 5 * b[k] + 4 * c[k] - e[k]) * s2 + (3 * b[k] - a[k] - 3 * c[k] + e[k]) * s3))); } }
+    const m = d.length, ac = [0]; for (let i = 0; i < m; i++) { const b = d[(i + 1) % m]; ac.push(ac[i] + Math.hypot(b[0] - d[i][0], b[1] - d[i][1])); }
+    const passo = ac[m] / total, r = []; for (let i = 0, k = 0; i < total; i++) { const alvo = i * passo; while (ac[k + 1] < alvo) k++; const v = (alvo - ac[k]) / (ac[k + 1] - ac[k] || 1), b = d[(k + 1) % m]; r.push([mix(d[k][0], b[0], v), mix(d[k][1], b[1], v)]); }
+    const sig = borra / passo, al = Math.ceil(sig * 2.5);
+    return r.map((_, i) => { let x = 0, y = 0, w = 0; for (let j = -al; j <= al; j++) { const g = Math.exp(-(j * j) / (2 * sig * sig)), p = r[(i + j + total) % total]; x += p[0] * g; y += p[1] * g; w += g; } return [x / w, y / w]; });
+  }
+
+  // ------------------------------------------------------------ nariz do kit
+  // p: lado direito, de cima ('T' = entre os olhos) até o meio embaixo, em unidades de F.nariz; de: onde o contorno começa; n: narina [x, y, rx, ry]
+  const NARIZES = {
+    botao:      { p: [[3, -10], [8, -6], [9.5, 0], [5, 5], [0, 6]], de: 2, n: [4, 2.5, 2, 1.3] },
+    bola:       { p: [[5, -20], [9, -14], [15, -7], [16, 2], [10, 8], [0, 11]], de: 2, n: [7, 6.5, 3, 1.7] },
+    batata:     { p: [[4, -22], [9, -14], [16, -8], [20, 0], [14, 6], [8, 6], [0, 10]], de: 2, n: [12, 4.5, 3.6, 2.2] },
+    largo:      { p: [[4, -16], [8, -10], [17, -7], [22, 0], [16, 6], [7, 5], [0, 7]], de: 2, n: [12, 3, 5, 2.4] },
+    reto:       { p: [[5, 'T'], [6, -20], [9, -9], [14, -1], [9, 6], [4, 5], [0, 8]], de: 2, n: [7, 3, 3.2, 1.9], ponte: 1 },
+    fino:       { p: [[3, 'T'], [4, -18], [6, -8], [8.5, -1], [6.5, 6], [0, 9]], de: 2, n: [4, 3.5, 1.8, 1.6], ponte: 1 },
+    gancho:     { p: [[4, 'T'], [10, -27], [8, -14], [12, -6], [13, 0], [8, 9], [0, 13]], de: 2, n: [9.5, 3, 2.6, 1.8], ponte: 1 },
+    triangular: { p: [[3, 'T'], [5, -18], [11, -4], [17, 4], [9, 6], [0, 8]], de: 2, n: [9, 3, 3.4, 1.8], ponte: 1 },
+    arrebitado: { p: [[4, -17], [8, -12], [12, -6], [13, 1], [8, 5], [0, 4]], de: 2, n: [6, -0.5, 3.4, 2.8] }
+  };
+  const fundoNariz = (F) => { const n = NARIZES[F.narizTipo]; return n ? n.p[n.p.length - 1][1] : 9; };
+  function aberta(pts, tens = 0.7) {
+    const p = new Path2D(), n = pts.length, q = (i) => pts[lim(i, 0, n - 1)], t = tens / 3; p.moveTo(...pts[0]);
+    for (let i = 0; i < n - 1; i++) { const a = q(i - 1), b = q(i), d = q(i + 1), e = q(i + 2); p.bezierCurveTo(b[0] + (d[0] - a[0]) * t, b[1] + (d[1] - a[1]) * t, d[0] - (e[0] - b[0]) * t, d[1] - (e[1] - b[1]) * t, d[0], d[1]); }
+    return p;
+  }
+  function narizKit(c, F, k, T, g) {
+    const { nx, ny, nn, fx, olhoY, u, inc, sg, na } = g, M = NARIZES[F.narizTipo], topo = olhoY - 2 - ny;
+    const R = M.p.map(([x, y]) => [x * nn, y === 'T' ? topo : Math.max(topo + 5, y * nn)]), baixo = R[R.length - 1][1];
+    const pt = (l) => ([x, y]) => [mix(nx, fx, y < 0 ? lim(y / topo) : 0) + l * x * (1 - 0.3 * Math.max(0, l * u)), ny + y];
+    const D = R.map(pt(1)), E = R.map(pt(-1)), f = macia([...D, ...E.slice(0, -1).reverse()], 0.75);
+    mancha(c, nx + 3, ny + baixo + 1, 17 * nn, 8, T.sombra, 0.6);
+    if (M.ponte) risco(c, [fx + sg * 6, -8 + olhoY], [fx + sg * 10 + u * 7, 14 + olhoY], [nx + sg * 12 * nn, ny - 2], 8, css(T.sombra, 0.45));
+    c.save(); c.clip(f.p);
+    const cor = mis(T.base, [214, 104, 78], 0.16 + 0.3 * Math.max(k.lagrima, k.rubor * 0.7)), gv = c.createLinearGradient(0, f.y0, 0, f.y1);
+    gv.addColorStop(0, css(cor, 0)); gv.addColorStop(0.45, css(mis(cor, T.luz, 0.4), 0.75)); gv.addColorStop(1, css(cor)); c.fillStyle = gv; c.fillRect(f.x0 - 4, f.y0 - 4, f.x1 - f.x0 + 8, f.y1 - f.y0 + 8);
+    mancha(c, nx + 11 * nn, ny + 1, 13 * nn, 17 * nn, T.funda, 0.6); mancha(c, nx, ny + baixo + 1, 20 * nn, 7 * nn, T.funda, 0.45);
+    mancha(c, nx - 4 * nn, ny - 7 * nn, 8 * nn, 7 * nn, T.alta, 0.95);
+    if (M.ponte) mancha(c, mix(nx, fx, 0.5) - 1.5, ny + topo * 0.45, 5, -topo * 0.42, T.alta, 0.6);
+    c.restore();
+    c.lineCap = 'round'; c.lineJoin = 'round'; c.strokeStyle = css(T.linha, 0.68); c.lineWidth = 2.3;
+    c.stroke(aberta([...D.slice(M.de), ...E.slice(M.de, -1).reverse()]));
+    if (M.ponte && M.de) { c.strokeStyle = css(T.linha, 0.3); c.lineWidth = 2; c.stroke(aberta((sg > 0 ? D : E).slice(0, M.de + 1))); }
+    const [ox, oy, rx, ry] = M.n;
+    for (const l of [-1, 1]) {
+      c.fillStyle = css(T.linha, 0.85); c.beginPath(); c.ellipse(nx + l * ox * nn, ny + oy * nn - Math.max(0, inc) * 1.5, rx * nn * (1 - 0.4 * Math.max(0, l * u)), Math.max(0.6, ry + Math.max(0, inc) * 1.6 + na * 0.7) * nn, l * 0.35, 0, TAU); c.fill();
+      if (na > 0.15) risco(c, [nx + l * 15 * nn, ny - 6 - na * 3], [nx + l * (21 + na * 3) * nn, ny], [nx + l * 17 * nn, ny + 7], 2.4, css(T.funda, 0.7 * na));
+    }
   }
 
   function cabeloTras(c, quem, F, u, t) {
     const W = F.larg;
     const pt = F.penteado;
+    if (pt === 'blackpower' || pt === 'cacheado') { c.fillStyle = css(t.sombra); c.beginPath(); c.ellipse(-u * 8, -46, W + 6, 92, 0, 0, TAU); c.fill(); } // fundo: sem buraco entre os cachos
     if (pt === 'blackpower') cachos(c, anel(0, -52, W + 30, 104, 22, -u * 8), 27, t);
     if (pt === 'cacheado') cachos(c, [...anel(0, -40, W + 8, 90, 16, -u * 8), [-W - 8, 30], [W + 8, 30], [-W - 4, 66], [W + 4, 66], [-W + 12, 90], [W - 12, 90]], 24, t);
     if (pt === 'chanel') volume(c, macia([[-u * 10, -122], [W + 8, -84], [W + 20, -8], [W + 18, 62], [W - 4, 80], [0, 70], [-W + 4, 80], [-W - 18, 62], [-W - 20, -8], [-W - 8, -84]], 0.6), t, { linha: 3.4 }, () => mancha(c, 0, 70, 90, 40, t.funda, 0.8));
@@ -140,10 +228,11 @@
 
   function cabeloFrente(c, quem, F, u, t) {
     const W = F.larg, dx = u * 18, pt = F.penteado;
-    const lados = (ate) => { for (const l of [-1, 1]) { const v = Math.max(0, l * u), x = l * W, at = Math.max(0, -l * u) * 22; volume(c, macia([[x - l * (12 + at), -84], [x + l * 5, -70], [x + l * 7, -24], [x + l * (4 - v * 6), ate], [x - l * (8 + at * 0.7), ate + 6], [x - l * (15 + at - v * 6), -30]], 0.55), t, { linha: 2.6 }, () => fios(c, [[x - l * (14 + at), -80], [x - l * (16 + at), -40], [x - l * 12, -20], [x - l * (8 + at * 0.6), ate + 4]], [[x + l * 6, -70], [x + l * 8, -40], [x + l * 7, -20], [x + l * 2, ate]], 14, t, 5 + l, 1.2)); } };
-    if (pt === 'careca') { mancha(c, -28 + dx, -82, 34, 16, [255, 244, 228], 0.55); }
-    else if (pt === 'bebe') { mancha(c, -28 + dx, -82, 34, 16, [255, 244, 228], 0.4); for (let i = 0; i < 4; i++) mecha(c, [dx - 6 + i * 4, -100], [dx - 10 + i * 9, -122], [dx + 4 + i * 8, -116 + i * 3], 4.5, t); }
-    else if (pt === 'calvo') { mancha(c, -26 + dx, -84, 36, 18, [255, 244, 228], 0.5); for (const l of [-1, 1]) volume(c, macia([[l * (W - 26), -88], [l * (W - 4), -84], [l * (W + 10), -54], [l * (W + 9), -10], [l * (W - 3), 8], [l * (W - 6), -28], [l * (W - 14), -60]], 0.6), t, { linha: 2.6 }, () => fios(c, [[l * (W - 22), -86], [l * (W - 6), -70], [l * (W - 4), -40], [l * (W - 6), -4]], [[l * (W - 2), -84], [l * (W + 9), -62], [l * (W + 9), -30], [l * (W + 3), 4]], 20, t, 51 + l, 1.3)); for (let i = 0; i < 3; i++) curva(c, [-22 + i * 9 + dx, -99], [-10 + i * 10 + dx, -108], [14 + i * 9 + dx, -108], [30 + i * 9 + dx, -98], 1.3, css(t.sombra, 0.7)); }
+    const lados = (ate) => { for (const l of [-1, 1]) { const v = Math.max(0, l * u), x = l * W, at = Math.max(0, -l * u) * 22, af = F.recorte ? 1 - v : 1; volume(c, macia([[x - l * (12 + at), -84], [x + l * 5, -70], [x + l * 7, -24], [x + l * (4 - v * 6), ate], [x - l * (8 + at * 0.7) * af, ate + 6], [x - l * (15 + at - v * 6) * af, -30]], 0.55), t, { linha: 2.6 }, () => fios(c, [[x - l * (14 + at), -80], [x - l * (16 + at), -40], [x - l * 12, -20], [x - l * (8 + at * 0.6), ate + 4]], [[x + l * 6, -70], [x + l * 8, -40], [x + l * 7, -20], [x + l * 2, ate]], 14, t, 5 + l, 1.2)); } };
+    const brilho = (...a) => { c.save(); if (F.recorte) F.recorte(); mancha(c, ...a); c.restore(); };
+    if (pt === 'careca') { brilho(-28 + dx, -82, 34, 16, [255, 244, 228], 0.55); }
+    else if (pt === 'bebe') { brilho(-28 + dx, -82, 34, 16, [255, 244, 228], 0.4); for (let i = 0; i < 4; i++) mecha(c, [dx - 6 + i * 4, -100], [dx - 10 + i * 9, -122], [dx + 4 + i * 8, -116 + i * 3], 4.5, t); }
+    else if (pt === 'calvo') { brilho(-26 + dx, -84, 36, 18, [255, 244, 228], 0.5); for (const l of [-1, 1]) volume(c, macia([[-15, -80], [4, -80], [10, -54], [9, -10], [-3, 8], [-7, -28], [-14, -60]].map(([d, y]) => [l * ((F.contorno ? F.contorno(y) : W) + d), y]), 0.6), t, { linha: 2.6 }, () => fios(c, [[l * (W - 22), -86], [l * (W - 6), -70], [l * (W - 4), -40], [l * (W - 6), -4]], [[l * (W - 2), -84], [l * (W + 9), -62], [l * (W + 9), -30], [l * (W + 3), 4]], 20, t, 51 + l, 1.3)); for (let i = 0; i < 3; i++) curva(c, [-22 + i * 9 + dx, -99], [-10 + i * 10 + dx, -108], [14 + i * 9 + dx, -108], [30 + i * 9 + dx, -98], 1.3, css(t.sombra, 0.7)); }
     else if (pt === 'blackpower' || pt === 'cacheado') { cachos(c, [[-W - 2, -30], [-W + 2, -56], [-W * 0.74, -80], [-W * 0.44, -96], [-W * 0.14 + dx, -100], [W * 0.16 + dx, -100], [W * 0.46, -96], [W * 0.76, -80], [W - 2, -56], [W + 2, -30]], pt === 'blackpower' ? 19 : 18, t); cachos(c, [[-W * 0.5, -108], [-W * 0.16, -116], [W * 0.18, -116], [W * 0.52, -108]], 22, t); }
     else if (pt === 'espetado') {
       lados(-6);
@@ -152,7 +241,7 @@
     }
     else if (pt === 'raspado' || pt === 'degrade' || pt === 'moicano' || pt === 'topete' || pt === 'social') {
       const casco = (topo) => macia([[-W - 2, -16], [-W - 3, -62], [-W * 0.7, -102 - topo], [0, -112 - topo], [W * 0.7, -102 - topo], [W + 3, -62], [W + 2, -16], [W * 0.88, -48], [W * 0.66 + dx, -80], [dx, -84], [-W * 0.66 + dx, -80], [-W * 0.88, -48]], 0.6);
-      const raso = (forte) => { const f = casco(0); c.save(); c.clip(f.p); c.fillStyle = css(t.base, forte); c.fill(f.p); c.restore(); pontos(c, f, css(t.funda, 0.7), 900, 23); };
+      const raso = (forte) => { const f = casco(0); c.save(); if (F.recorte) F.recorte(); c.save(); c.clip(f.p); c.fillStyle = css(t.base, forte); c.fill(f.p); c.restore(); pontos(c, f, css(t.funda, 0.7), 900, 23); c.restore(); };
       if (pt === 'raspado') raso(0.55);
       if (pt === 'degrade') { raso(0.3); volume(c, macia([[-W * 0.9, -62], [-W * 0.86, -100], [-W * 0.5, -124], [dx * 0.6, -132], [W * 0.5, -124], [W * 0.86, -100], [W * 0.9, -62], [W * 0.66 + dx, -82], [dx, -86], [-W * 0.66 + dx, -82]], 0.55), t, { linha: 0 }, () => { fios(c, [[-W * 0.8, -76], [-W * 0.7, -108], [-30, -128], [0, -130]], [[W * 0.8, -76], [W * 0.7, -108], [30, -126], [10, -128]], 90, t, 24, 1.3); mancha(c, -26, -114, 40, 10, t.alta, 0.45); }); }
       if (pt === 'moicano') {
@@ -211,7 +300,7 @@
       const f = new Path2D(); f.moveTo(-w, yE); f.bezierCurveTo(...P1(cT), ...P2(cT), w, yD); f.bezierCurveTo(...P2(cB), ...P1(cB), -w, yE);
       c.save(); c.clip(f);
       const g = c.createRadialGradient(0, 0, 4, 0, 0, w * 1.1); g.addColorStop(0, '#fffdf8'); g.addColorStop(0.72, '#f8f0e6'); g.addColorStop(1, '#cdb2a4'); c.fillStyle = g; c.fillRect(-w - 2, -46, w * 2 + 4, 92);
-      const r = 12.4 * O, ix = k.olhar_x * (w - r * 0.75) + P.u * 1.5, iy = -1.5 - k.olhar_y * 8.5 - Math.max(0, k.olhar_y - 0.8) * 50, // acima de 0,8 o olho vira para dentro da pálpebra
+      const r = 12.4 * O * (F.irisTam || 1), ix = k.olhar_x * (w - r * 0.75) + P.u * 1.5, iy = -1.5 - k.olhar_y * 8.5 - Math.max(0, k.olhar_y - 0.8) * 50, // acima de 0,8 o olho vira para dentro da pálpebra
         I = rgb(F.iris);
       const gi = c.createRadialGradient(ix, iy + r * 0.45, 1, ix, iy, r); gi.addColorStop(0, css(mis(I, [240, 170, 90], 0.55))); gi.addColorStop(0.6, css(mis(I, [160, 96, 44], 0.2))); gi.addColorStop(1, css(mul(I, 0.35, 0.3, 0.3))); c.fillStyle = gi; c.beginPath(); c.arc(ix, iy, r, 0, TAU); c.fill();
       for (let i = 0; i < 14; i++) { const a = i * 0.449, q = (d) => [ix + Math.cos(a) * r * d, iy + Math.sin(a) * r * d]; risco(c, q(0.5), q(0.7), q(0.92), 0.7, css(mis(I, [255, 200, 130], 0.4), 0.5)); }
@@ -232,7 +321,7 @@
     if (F.cilios) for (let i = 0; i < 3; i++) { const t = l > 0 ? 0.72 + i * 0.11 : 0.28 - i * 0.11, q = 1 - t, bx = q * q * q * -w + 3 * q * q * t * -w * 0.62 + 3 * q * t * t * w * 0.62 + t * t * t * w, by = q * q * q * yE + 3 * cT * (q * q * t + q * t * t) + t * t * t * yD; risco(c, [bx, by], [bx + l * 5, by - 2], [bx + l * (8 + i * 2), by - 7 + i * 2 + fecha * 11], 2, cilio); }
     // pálpebra de baixo
     curva(c, [-w * 0.92, yE + 1], P1(cB + 0.5), P2(cB + 0.5), [w * 0.92, yD + 1], 2.2, css(T.linha, 0.7 * lim(ap * 2)));
-    const bolsa = lim(inf * 0.8 + boch * 0.6 + (F.idosa ? 0.4 : 0));
+    const bolsa = lim(inf * 0.8 + boch * 0.6 + (F.idosa ? 0.4 : 0) + (F.bolsa || 0));
     if (bolsa > 0.02) {
       const yb = baixo + 8 - boch * 1.5;
       mancha(c, 0, baixo + 4, w * 0.95, 6, T.alta, 0.55 * Math.max(inf, boch));
@@ -241,7 +330,7 @@
     mancha(c, 0, baixo + 9, w * 1.1, 11, [92, 58, 96], 0.75 * k.palidez * inf); // olheira
     // pés de galinha
     const pg = lim((inf * 0.55 + boch * 0.6) * (0.35 + riso) + (F.idosa ? 0.3 : 0));
-    if (pg > 0.03) for (let i = -1; i <= 1; i++) risco(c, [l * (w + 5), cy + i * 4], [l * (w + 11), cy + i * 8 - 1], [l * (w + 17 + pg * 3), cy + i * 12 - 1], 1.7 * (0.5 + pg * 0.6), css(T.funda, 0.8 * pg));
+    if (pg > 0.03 && P.semPe !== l) for (let i = -1; i <= 1; i++) risco(c, [l * (w + 5), cy + i * 4], [l * (w + 11), cy + i * 8 - 1], [l * (w + 17 + pg * 3), cy + i * 12 - 1], 1.7 * (0.5 + pg * 0.6), css(T.funda, 0.8 * pg));
     c.restore();
     return { baixo, cima };
   }
@@ -250,9 +339,9 @@
   function boca(c, F, k, mx, my, T, P) {
     const cE = k.boca_canto_E, cD = k.boca_canto_D, riso = (Math.max(0, cE) + Math.max(0, cD)) / 2, med = (cE + cD) / 2;
     const bico = k.boca_bico, aperta = k.labio_aperta, jaw = k.mand_abre * 31;
-    const w = 27 * (1 + 0.46 * k.boca_larga + 0.12 * riso) * (1 - 0.45 * bico) * (1 - 0.1 * aperta) * (P.crianca ? 0.94 : 1) * (1 - 0.12 * Math.abs(P.u)) * (F.bocaW || 1);
-    const canto = (v) => -v * 14 + jaw * (0.46 - 0.34 * Math.max(0, v)); // aberta sem sorriso = oval, não meia-lua feliz
-    const a = [mx - w, my + canto(cD)], b = [mx + w, my + canto(cE)];
+    const w = Math.min(27 * (1 + 0.46 * k.boca_larga + 0.12 * riso) * (1 - 0.45 * bico) * (1 - 0.1 * aperta) * (P.crianca ? 0.94 : 1) * (1 - 0.12 * Math.abs(P.u)) * (F.bocaW || 1), P.maxW || 999);
+    const canto = (v, l) => -v * 14 - ((F.bocaIncl || 0) + l * (F.bocaTorta || 0)) * 14 * (1 - 0.8 * Math.abs(v)) + jaw * (0.46 - 0.34 * Math.max(0, v)); // aberta sem sorriso = oval, não meia-lua feliz
+    const a = [mx - w, my + canto(cD, -1)], b = [mx + w, my + canto(cE, 1)];
     const furo = bico * (1 - lim(aperta * 1.6)); // bico com labio_aperta = beiço fechado; sem = assobio
     // o lábio de cima quase não se mexe; quem abre é o queixo e o lábio de baixo
     const sobe = k.labio_sup * 8 + k.dentes * 4 + furo * 3 + Math.min(2.5, jaw * 0.2), desce = k.labio_inf * 9 + k.dentes * 4 + jaw + k.lingua * 3 + Math.max(0, k.lingua - 0.35) * 16 + furo * 8;
@@ -315,13 +404,13 @@
       const gs = c.createLinearGradient(0, yCima - 3, 0, yCima + 6); gs.addColorStop(0, 'rgba(30,4,8,0.55)'); gs.addColorStop(1, 'rgba(30,4,8,0)'); c.fillStyle = gs; c.fillRect(mx - w - 6, yCima - 40, w * 2 + 12, 52);
       c.restore();
     }
-    const gr = F.fina * (1 - 0.72 * aperta * (1 - bico)) * (1 + 0.15 * bico) * (1 - 0.2 * riso);
+    const gr = F.fina * (1 - 0.72 * aperta * (1 - bico)) * (1 + 0.15 * bico) * (1 - 0.2 * riso), grC = gr * (F.labioCima || 1), grB = gr * (F.labioBaixo || 1);
     const perfil = (t, e) => Math.pow(Math.max(0, Math.sin(Math.PI * t)), e);
-    const sup = pc.map((q, i) => { const t = i / N; return [q[0], q[1] - 7.6 * gr * perfil(t, 0.65) * (1 - 0.26 * Math.exp(-((t - 0.5) ** 2) / 0.004))]; });
-    const inf = pb.map((q, i) => [q[0], q[1] + 10.5 * gr * perfil(i / N, 0.8)]);
+    const sup = pc.map((q, i) => { const t = i / N; return [q[0], q[1] - 7.6 * grC * perfil(t, 0.65) * (1 - (F.arcoBoca || 0.26) * Math.exp(-((t - 0.5) ** 2) / 0.004))]; });
+    const inf = pb.map((q, i) => [q[0], q[1] + 10.5 * grB * perfil(i / N, 0.8)]);
     c.fillStyle = css(mis(L, T.base, 0.2)); c.beginPath(); poli(sup); volta(pc); c.closePath(); c.fill();
     c.fillStyle = css(L); c.beginPath(); poli(pb); volta(inf); c.closePath(); c.fill();
-    mancha(c, mx - 3, fb(0.5)[1] + 4.5 * gr, w * 0.45, 2.8 * gr, [255, 214, 196], 0.6);
+    mancha(c, mx - 3, fb(0.5)[1] + 4.5 * grB, w * 0.45, 2.8 * grB, [255, 214, 196], 0.6);
     c.lineJoin = 'round'; c.lineCap = 'round'; c.strokeStyle = linha; c.lineWidth = mix(3, 1.8, aberta) + 1.2 * aperta * (1 - aberta);
     c.beginPath(); poli(pc); c.stroke(); if (aberta > 0.05) { c.lineWidth = 1.1; c.strokeStyle = css(mul(L, 0.6, 0.45, 0.45), 0.8); c.beginPath(); poli(pb); c.stroke(); }
 
@@ -331,11 +420,13 @@
       risco(c, [mx, y0 + 2], [mx + 1, y0 + len * 0.45], [mx, y0 + len * 0.8], 1.6, 'rgba(120,32,40,0.7)');
     }
     // covinhas, vincos dos cantos
+    if (P.clipe) { c.save(); c.clip(P.clipe); }
     for (const [q, l, v] of [[a, -1, cD], [b, 1, cE]]) {
       if (v > 0.08) risco(c, [q[0] + l, q[1] - 8], [q[0] + l * 8, q[1] - 1], [q[0] + l * 2, q[1] + 7], 2.8, css(T.funda, lim(v) * 0.75));
       if (v < -0.08) risco(c, [q[0] + l * 1, q[1] + 1], [q[0] + l * 7, q[1] + 7], [q[0] + l * 7, q[1] + 19], 3, css(T.funda, -v * (0.5 + 0.3 * F.ruga)));
     }
-    return { a, b, baixo: Math.max(fb(0.5)[1] + 11 * gr, fb(0.5)[1]), cima: fc(0.5)[1] - 7.6 * gr };
+    if (P.clipe) c.restore();
+    return { a, b, baixo: fb(0.5)[1] + 11 * grB, cima: fc(0.5)[1] - 7.6 * grC };
   }
 
   // ------------------------------------------------------------ marcas e barba
@@ -348,7 +439,7 @@
     if (tem('nascenca')) mancha(c, g.fx + 52, -30 + g.fy, 17, 22, [150, 60, 60], 0.6);
     if (tem('olheiras')) for (const l of [-1, 1]) mancha(c, g.fx + l * 39, g.olhoY + 17, 24, 9, [92, 54, 100], 0.55);
     if (tem('rosadas')) for (const l of [-1, 1]) mancha(c, g.fx + l * 45, 34 + g.fy, 24, 18, [224, 80, 80], 0.5);
-    if (tem('covinhas')) for (const l of [-1, 1]) risco(c, [g.mx + l * 43, g.my - 9], [g.mx + l * 47, g.my], [g.mx + l * 43, g.my + 9], 2.2, css(T.funda, 0.6));
+    if (tem('covinhas')) for (const l of [-1, 1]) risco(c, [g.mx + l * g.cov, g.my - 9], [g.mx + l * (g.cov + 4), g.my], [g.mx + l * g.cov, g.my + 9], 2.2, css(T.funda, 0.6));
     if (tem('rugas')) for (const l of [-1, 1]) { risco(c, [g.fx + l * 22, g.olhoY + 24], [g.fx + l * 40, g.olhoY + 30], [g.fx + l * 56, g.olhoY + 20], 1.8, css(T.funda, 0.55)); risco(c, [g.mx + l * 30, g.my + 14], [g.mx + l * 36, g.my + 24], [g.mx + l * 34, g.my + 36], 2, css(T.funda, 0.5)); }
   }
   // fiozinhos curtos (cabelo raspado, barba por fazer)
@@ -360,15 +451,16 @@
   function barba(c, F, k, g) {
     const t = tons(F.corBarba || F.cabelo), W = F.larg, j = F.mand, { mx, my, q, u } = g, tipo = F.barba;
     // contorno do maxilar, igual ao da cabeça, com folga para o volume
-    const lado = (s, f) => [[W * (1 + f * 0.01), 2], [W * (0.955 + f * 0.02), 36], [W * (0.6 + j * 0.24) + f, q * 0.74 + f * 0.6], [W * (0.24 + j * 0.16) + f, q * 0.97 + f]].map(([x, y]) => [s * x + u * 8, y]);
-    const cheia = (folga, ponta) => macia([[-W * 0.99, -14], ...[[-W * 0.86, 4], [-W * 0.72, 38], [-40, 44], [mx - 20, my - 19], [mx, my - 16], [mx + 20, my - 19], [40, 44], [W * 0.72, 38], [W * 0.86, 4]], [W * 0.99, -14], ...lado(1, folga), [u * 23, q + folga + 3 + ponta], ...lado(-1, folga).reverse()], 0.45);
+    const L = (y) => larguraEm(F, q, y, F.infantil), b = lim(F.bocaW || 1, 0.8, 1.4), X = (v) => mx + v * Math.min(b, (L(my) - 6) / 30), y0 = my - 18, xb = Math.min(40 * Math.max(1, b), L(y0) - 14), meio = (QUEIXOS[F.queixoTipo] || QUEIXOS.redondo).meio;
+    const lado = (s, f) => ladoCabeca(F, u, q, s, F.infantil, f).slice(-4);
+    const cheia = (folga, ponta) => { const e = L(-14) + 1, m = L(20), a = Math.max(xb + 5, L(38) * 0.82), dentroB = [[-m * 0.86, 4], [-a, Math.min(38, y0 - 4)], [-xb, y0], [mx - 20, my - 19], [mx, my - 16]]; return macia([[-e, -14], ...dentroB, ...dentroB.slice(0, 4).reverse().map(([x, y]) => [x === mx - 20 ? mx + 20 : -x, y]), [e, -14], ...lado(1, folga), [u * 23, q + meio + folga + 1 + ponta], ...lado(-1, folga).reverse()], 0.45); };
     const corpo = (forma, n, seed) => volume(c, forma, t, { linha: 2.4 }, () => pontos(c, forma, css(t.alta, 0.34), n, seed));
     if (tipo === 'porfazer') { const f = cheia(0, 0); c.save(); c.clip(f.p); c.fillStyle = css(t.base, 0.2); c.fill(f.p); c.restore(); pontos(c, f, css(t.funda, 0.5), 800, 17); return; }
     if (tipo === 'cheia') { corpo(cheia(5, 4), 500, 43); return; }
     if (tipo === 'longa') { const f = cheia(9, 58); volume(c, f, t, { linha: 2.8 }, () => fios(c, [[-W * 0.9, 20], [-60, 60], [-36, 100], [-6, q + 66]], [[W * 0.9, 20], [60, 60], [36, 100], [6, q + 66]], 110, t, 47, 1.6)); return; }
-    if (tipo === 'costeletas') { for (const l of [-1, 1]) corpo(macia([[l * W * 1.01, -16], [l * W * 0.84, -12], [l * W * 0.8, 30], [l * W * 0.62, 56], [l * W * 0.8, 70], [l * W * 0.99, 34]], 0.4), 90, 45 + l); return; }
-    if (tipo === 'cavanhaque') { corpo(macia([[mx - 30, my + 1], [mx - 19, my - 3], [mx - 17, my + 17], [mx, my + 14], [mx + 17, my + 17], [mx + 19, my - 3], [mx + 30, my + 1], [mx + 26, q - 4], [mx, q + 9], [mx - 26, q - 4]], 0.45), 110, 41); return; }
-    if (tipo === 'queixo') corpo(macia([[mx - 17, my + 22], [mx, my + 18], [mx + 17, my + 22], [mx + 15, q - 2], [mx, q + 10], [mx - 15, q - 2]], 0.6), 70, 39);
+    if (tipo === 'costeletas') { for (const l of [-1, 1]) { const af = 1 - 1.2 * Math.max(0, l * u); corpo(macia([[l * (L(-16) + 2), -16], [l * (L(-12) - 15 * af), -12], [l * (L(30) - 18 * af), 30], [l * (L(56) - 30 * af), 56], [l * (L(70) - 3), 70], [l * (L(36) + 3), 36]], 0.4), 90, 45 + l); } return; }
+    if (tipo === 'cavanhaque') { corpo(macia([[X(-32), my + 1], [X(-20), my - 3], [X(-17), my + 17], [mx, my + 14], [X(17), my + 17], [X(20), my - 3], [X(32), my + 1], [X(26), q - 4], [mx + u * 14, q + meio + 7], [X(-26), q - 4]], 0.45), 110, 41); return; }
+    if (tipo === 'queixo') corpo(macia([[mx - 17, my + 22], [mx, my + 18], [mx + 17, my + 22], [mx + 15, q - 2], [mx, q + meio + 8], [mx - 15, q - 2]], 0.6), 70, 39);
   }
   function bigodes(c, F, k, bx, by) {
     const t = tons(F.corBarba || F.cabelo), tipo = F.bigodeTipo || 'padrao', fino = 1 - 0.55 * k.boca_bico;
@@ -383,35 +475,67 @@
     }
   }
 
+  // outro arquivo do kit, se existir (script na página ou require no node)
+  const achados = {};
+  function extra(nome, arq) {
+    if (raiz) return raiz[nome];
+    if (!(nome in achados)) { achados[nome] = null; if (typeof require === 'function') try { achados[nome] = require(arq); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; } }
+    return achados[nome];
+  }
+
   // ------------------------------------------------------------ rosto inteiro
-  function desenhar(c, canais, personagem) {
+  // opcoes.vista: 'frente' (padrão), 'tres_quartos' ou 'perfil'; opcoes.lado: 1 olha para a direita de quem vê, -1 para a esquerda.
+  // As vistas de lado precisam de perfil.js; sem ele, a cabeça de frente só vira o quanto dá.
+  function desenhar(c, canais, personagem, opcoes) {
+    const vista = (opcoes && opcoes.vista) || 'frente', lado = opcoes && opcoes.lado < 0 ? -1 : 1;
+    if (vista !== 'frente' && vista !== 'tres_quartos' && vista !== 'perfil') throw new Error('vista desconhecida: ' + vista);
+    const Pf = vista === 'frente' ? null : extra('Perfil', './perfil.js'), tq = vista === 'tres_quartos' && Pf;
     const proprio = personagem && typeof personagem === 'object';
     const quem = proprio ? personagem.id || 'proprio' : FICHAS[personagem] ? personagem : 'mulher', F = proprio ? personagem : FICHAS[quem], k = ler(canais), crianca = !!F.infantil;
-    const u = k.cab_giro * 0.62, inc = k.cab_incl, P = { u, inc, crianca, quem };
+    if (vista === 'perfil' && Pf) return Pf.desenhar(c, k, F, lado);
+    const u = vista === 'frente' ? k.cab_giro * 0.62 : tq ? lado * 0.95 + k.cab_giro * 0.12 : lado * 0.62, inc = k.cab_incl, P = { u, inc, crianca, quem };
     let pele = mis(rgb(F.pele), [226, 221, 214], 0.62 * k.palidez);
     pele = mis(pele, [214, 84, 66], 0.14 * k.rubor);
     const T = tonsPele(pele), cab = tons(F.cabelo), W = F.larg;
-    const fx = u * 30, fy = -inc * 20, q = F.queixo + k.mand_abre * 22 - inc * 14, ey = F.olhoDy || 0, ndy = F.narizDy || 0, bdy = F.bocaDy || 0;
+    const fx = u * 30, fy = -inc * 20, ey = F.olhoDy || 0, ndy = F.narizDy || 0, bdy = F.bocaDy || 0, novo = !!F.queixoTipo;
+    const mx = fx * 0.92 + u * 5, my = 62 + bdy + fy * 0.9 + (F.bigode ? 9 : 0) - k.nariz * 2;
+    let q = F.queixo + k.mand_abre * 22 - inc * 14;
+    if (novo) q = Math.max(q, my + k.mand_abre * 31 + k.labio_inf * 9 + k.dentes * 4 + k.lingua * 3 + Math.max(0, k.lingua - 0.35) * 16 + k.boca_bico * 6 + 10.5 * F.fina * (F.labioBaixo || 1) * (1 - 0.6 * k.labio_aperta) + 9); // queixo curto cede quando a boca abre
+    // cabelo e chapéu foram desenhados para um crânio de altura 100: esticam (a partir de y = -20) e seguem a largura da testa
+    const cr = alturaCranio(F, crianca), kc = novo ? (cr - 20) / 80 : 1, sobe = novo ? -Math.max(0, F.queixo - 108) * 0.7 + Math.max(0, 100 - F.queixo) * 0.85 : 0; // queixo comprido não entra na gola; curto não deixa o pescoço de fora
+    const FC = Object.assign({}, F, novo ? { larg: W * Math.pow(F.testa || 1, 0.6) } : null); // sempre cópia: a ficha de quem chamou não muda
+    const estica = (ate) => { if (kc !== 1) { const e = ate === -20 ? kc : (ate + 20 + 80 * kc) / (ate + 100); c.translate(0, ate); c.scale(1, e); c.translate(0, -ate); } };
 
     c.save(); c.scale(1.2, 1.2); c.translate(0, -6);
     // ombros e pescoço (não tombam junto)
     const roupa = tons(F.roupa), n = F.pesc;
     const lean = Math.sin(k.cab_tomba * 0.32) * 46 + u * 8;
     const hy = -inc * 9, tomba = () => { c.translate(0, 112); c.rotate(k.cab_tomba * 0.32); c.translate(0, -112); };
-    c.save(); tomba(); c.translate(-u * 6, hy); cabeloTras(c, quem, F, u, cab); c.restore(); // atrás do pescoço
+    const G = tq && Pf.geo(F, vista), deLado = (f) => { c.save(); c.scale(lado, 1); espelhado(lado < 0, f); c.restore(); }; // perfil.js desenha sempre olhando para +x
+    if (tq) { c.save(); tomba(); if (sobe) c.translate(0, sobe); c.translate(0, hy); deLado(() => Pf.cabeloTras(c, G, cab)); c.restore(); }
+    else { c.save(); tomba(); if (sobe) c.translate(0, sobe); c.translate(-u * 6, hy); estica(['longo', 'chanel', 'trancas'].includes(F.penteado) ? 150 : -20); cabeloTras(c, quem, FC, u, cab); c.restore(); } // atrás do pescoço
+    if (!F.semTronco) {
     volume(c, macia([[-n + lean, 40], [n + lean, 40], [n * 0.98, 118], [n * 1.1, 130], [0, 144], [-n * 1.1, 130], [-n * 0.98, 118]], 0.35), T, { linha: 3.4 }, () => { mancha(c, lean, q - 4, n * 1.7, 34, T.sombra, 0.85); mancha(c, lean, q - 6, n * 1.2, 20 + Math.max(0, inc) * 8, T.funda, 0.5); });
 
     volume(c, macia([[-n - 4, 116], [0, 128], [n + 4, 116], [n + 56, 136], [n + 74, 172], [0, 174], [-n - 74, 172], [-n - 56, 136]], 0.45), roupa, { linha: 4 });
-
-    tomba();
-    if (F.penteado === 'longo') { c.save(); c.translate(-u * 6, hy); mechasOmbro(c, F, u, cab); c.restore(); }
-    for (const l of [-1, 1]) { // orelhas
-      const v = l * u; if (v > 0.32) continue;
-      const x = l * (W * (1 - Math.max(0, -v) * 0.16)) + 1, oy = inc * 9;
-      volume(c, macia([[x - l * 9, -20 + oy], [x + l * 7, -22 + oy], [x + l * 15, -8 + oy], [x + l * 11, 12 + oy], [x + l * 2, 26 + oy], [x - l * 8, 18 + oy]]), T, { linha: 3.4 }, () => { risco(c, [x + l * 2, -15 + oy], [x + l * 11, -4 + oy], [x + l * 4, 12 + oy], 2.6, css(T.funda, 0.7)); mancha(c, x + l * 2, oy, 9, 14, [200, 60, 45], 0.3 + 0.55 * k.rubor); });
     }
-    const cabeca = formaCabeca(F, u, q, crianca);
+
+    tomba(); if (sobe) c.translate(0, sobe);
+    if (F.penteado === 'longo' && !tq) { c.save(); c.translate(-u * 6, hy); mechasOmbro(c, FC, u, cab); c.restore(); }
+    if (!tq) for (const l of [-1, 1]) { // orelhas
+      const v = l * u; if (v > 0.32) continue;
+      const x = l * (W * (1 - Math.max(0, -v) * 0.16)) + 1, oy = inc * 9 + (F.orelhaDy || 0), or = F.orelha || 1, ab = or * (F.orelhaAba || 1), A = (dx, dy) => [x + l * dx * (dx > 0 ? ab : 1), dy * or + oy];
+      volume(c, macia([A(-9, -20), A(7, -22), A(15, -8), A(11, 12), A(2, 26), A(-8, 18)]), T, { linha: 3.4 }, () => { risco(c, A(2, -15), A(11, -4), A(4, 12), 2.6, css(T.funda, 0.7)); mancha(c, x + l * 2, oy, 9, 14, [200, 60, 45], 0.3 + 0.55 * k.rubor); if (ab > 1.4) risco(c, A(5, -13), A(14, -4), A(6, 14), 2.2, css(T.funda, 0.6)); });
+    }
+    if (F.queixoTipo === 'duplo' && tq) { const L = larguraEm(F, q, q * 0.76, crianca), v = 35 * Math.abs(u); volume(c, macia([[v - L * 0.98, q * 0.8], [v - L * 0.62, q + 3], [v - L * 0.1, q + 10], [v + L * 0.34, q + 3], [v + L * 0.42, q * 0.86], [v, q * 0.7]].map(([x, y]) => [lado * x, y]), 0.7), T, { linha: 3 }); }
+    else if (F.queixoTipo === 'duplo') { const L = larguraEm(F, q, q * 0.76, crianca); volume(c, macia([[-L * 0.84 + u * 16, q * 0.76], [-L * 0.62 + u * 18, q + 4], [u * 20, q + 11], [L * 0.62 + u * 18, q + 4], [L * 0.84 + u * 16, q * 0.76], [u * 20, q * 0.7]], 0.7), T, { linha: 3 }); }
     const olhoY = fy + ey;
+    const pts34 = tq && suave(Pf.contorno34(G, u, q, k, olhoY), 8, 120), cabeca34 = tq && Object.assign(macia(pts34), { pts: pts34 });
+    const cabeca = !tq ? formaCabeca(F, u, q, crianca) : lado > 0 ? cabeca34 : ((p) => Object.assign(macia(p), { pts: p }))(pts34.map(([x, y]) => [-x, y]));
+    P.maxW = novo ? larguraEm(F, q, my + 8 * k.mand_abre, crianca) - 9 : 0;
+    if (tq) P.maxW = Math.min(P.maxW || 999, bordaEm(cabeca.pts, my + 6 * k.mand_abre, lado) - lado * mx - 5); // a boca não passa da bochecha de lá
+    FC.contorno = novo ? (y) => larguraEm(F, q, -20 + (y + 20) * kc, crianca) : null;
+    FC.recorte = novo ? () => { c.translate(0, -20); c.scale(1, 1 / kc); c.translate(0, 20 - hy); c.clip(cabeca.p); c.translate(0, hy - 20); c.scale(1, kc); c.translate(0, 20); } : null;
     const si = (s) => k['sobr_int_' + s], se = (s) => k['sobr_ext_' + s];
     const franz = k.sobr_franzir;
     volume(c, cabeca, T, { linha: 0 }, () => {
@@ -427,12 +551,21 @@
       mancha(c, fx, 38 + fy, 74, 20, [216, 46, 40], 0.3 * k.rubor); mancha(c, fx, -50 + fy, 74, 30, [216, 60, 46], 0.18 * k.rubor);
       mancha(c, fx, -46 + fy, 96, 50, [128, 150, 176], 0.36 * k.palidez); mancha(c, fx, 60 + fy, 70, 40, [128, 150, 160], 0.2 * k.palidez);
       mancha(c, u * 24, q - 8, 24, 12, T.alta, 0.32); mancha(c, W * 0.9, 40, 40, 70, T.funda, 0.32);
-      mancha(c, fx * 0.4, -80 + hy, 110, 34, T.funda, 0.5);
+      if (!(novo && ['careca', 'bebe', 'calvo'].includes(F.penteado))) mancha(c, fx * 0.4, -80 + hy, 110, 34, T.funda, 0.5); // sombra do cabelo
       mancha(c, u * 22, q + 6, 54, 15, T.sombra, 0.6);
+      if (F.encovado) for (const l of [-1, 1]) { mancha(c, l * W * 0.62 + u * 12, 52 + fy, 17, 30, T.funda, 0.62 * F.encovado * (1 - 0.6 * k.bochecha)); mancha(c, l * W * 0.68 + u * 8, 20 + fy, 20, 9, T.alta, 0.6 * F.encovado); }
+      if (F.boch > 1.05) for (const l of [-1, 1]) { const y = 40 + (F.bochY || 0) + fy - k.bochecha * 8, x = l * W * 0.66 + u * 12; mancha(c, x, y, 26, 22, T.alta, 0.4); risco(c, [x - l * 13, y + 20], [x + l * 4, y + 31], [x + l * 20, y + 20], 2.4, css(T.funda, 0.32)); }
+      if (F.queixoTipo === 'saliente') { mancha(c, u * 24 - 4, q - 9, 20, 12, T.alta, 0.7); }
     });
+    if (tq) { P.clipe = cabeca.p; P.semPe = lado; } // vinco nenhum passa da bochecha de lá
     { // contorno: some onde o queixo encontra o pescoço
-      const g = c.createRadialGradient(u * 16, q, n * 0.6, u * 16, q, n * 1.25); g.addColorStop(0, css(T.linha, 0.25 + 0.5 * k.mand_abre)); g.addColorStop(1, css(T.linha)); c.strokeStyle = g; c.lineWidth = 4.5; c.stroke(cabeca.p);
+      const g = c.createRadialGradient(u * 16, q, n * 0.6, u * 16, q, n * 1.25); g.addColorStop(0, css(T.linha, (novo ? 0.6 : 0.25) + (novo ? 0.25 : 0.5) * k.mand_abre)); g.addColorStop(1, css(T.linha)); c.strokeStyle = g; c.lineWidth = novo ? 3.8 : 4.5; c.stroke(cabeca.p);
+      if (tq) { c.save(); c.clip(cabeca.p); }
       risco(c, [u * 21 - n * 0.6, q - 3], [u * 22, q + 5], [u * 21 + n * 0.6, q - 3], 2.6, css(T.funda, 0.42));
+      if (F.queixoTipo === 'furo') risco(c, [u * 23, q - 17], [u * 23 + 2, q - 10], [u * 23, q - 4], 4, css(T.funda, 0.55));
+      if (F.queixoTipo === 'recuado') risco(c, [u * 23 - 21, q - 15], [u * 23, q - 1], [u * 23 + 21, q - 15], 3, css(T.funda, 0.6));
+      if (F.queixoTipo === 'saliente') for (const l of [-1, 1]) risco(c, [u * 23 + l * 19, q - 17], [u * 23 + l * 27, q - 8], [u * 23 + l * 21, q + 1], 2.6, css(T.funda, 0.38));
+      if (tq) c.restore();
     }
 
     // rugas da testa e glabela
@@ -440,7 +573,7 @@
     const triste = lim((si('E') + si('D') - Math.max(0, se('E')) - Math.max(0, se('D'))) / 2) * (0.5 + 0.5 * F.ruga);
     const base = F.vinco || 0;
     for (let i = 0; i < 3; i++) {
-      const y = -56 - i * 10 + fy, a = lim(base + alta * (1 - i * 0.22));
+      const y = (novo ? -47 - i * 9 * kc + ey - (F.sobrDy || 0) - (kc - 1) * 14 : -56 - i * 10) + fy, a = lim(base + alta * (1 - i * 0.22));
       if (a > 0.03) for (const l of [-1, 1]) { const sob = Math.max(0, (si(l > 0 ? 'E' : 'D') + se(l > 0 ? 'E' : 'D')) / 2); risco(c, [fx + l * 2, y - 1], [fx + l * 24, y - 4 - sob * 6], [fx + l * (46 - i * 4), y + 2 - sob * 2], 2.3, css(T.funda, 0.72 * a * (0.4 + 0.6 * lim(sob + base + triste)))); }
       if (triste > 0.05 && i < 2) risco(c, [fx - 19, y + 3], [fx, y - 8 - triste * 4], [fx + 19, y + 3], 2.4, css(T.funda, 0.75 * triste));
     }
@@ -453,12 +586,14 @@
     // olhos
     const olhos = {};
     for (const l of [-1, 1]) {
-      const longe = Math.max(0, l * u), w = 24 * (1 - 0.24 * longe) * (crianca ? 1.06 : 1), x = fx + l * 39 * (F.olhoDist || 1) * (1 - 0.17 * longe);
+      const longe = Math.max(0, l * u); let w = 24 * (1 - 0.24 * longe) * (crianca ? 1.06 : 1) * (F.olhoW || 1), x = fx + l * 39 * (F.olhoDist || 1) * (1 - 0.17 * longe);
+      if (novo || tq) { const passa = l * x + w + 3 - bordaEm(cabeca.pts, olhoY, l); if (passa > 0) { w -= passa / 2; x -= (l * passa) / 2; } } // cabeça virada: o olho de lá estreita, o canto de dentro fica
       olhos[l] = { x, ...olho(c, F, k, l, x, olhoY, w, T, P) };
     }
 
     // nariz
     const na = k.nariz, nn = F.nariz * (1 + 0.24 * na), nx = fx + u * 13, ny = 35 + ndy + fy - inc * 6 - na * 4.5 - k.labio_sup * 1.5, sg = u < -0.12 ? -1 : 1;
+    if (NARIZES[F.narizTipo]) narizKit(c, F, k, T, { nx, ny, nn, fx, olhoY, u, inc, sg, na }); else {
     risco(c, [fx + sg * 6, -8 + olhoY], [fx + sg * 9 + u * 7, 14 + fy], [nx + sg * 11 * nn, ny - 2], 7, css(T.sombra, 0.42));
     mancha(c, nx, ny - 5, 15 * nn, 13 * nn, [206, 96, 72], 0.24 + 0.4 * Math.max(k.lagrima, k.rubor * 0.7));
     mancha(c, nx - 3, ny - 8, 8 * nn, 7 * nn, T.alta, 0.85);
@@ -469,41 +604,53 @@
     }
     if (F.ponta) risco(c, [nx - 8 * nn, ny + 1], [nx, ny + 6 + F.ponta * 8], [nx + 8 * nn, ny + 1], 2.4, css(T.linha, 0.55));
     risco(c, [nx - 6 * nn, ny + 5], [nx, ny + 9], [nx + 6 * nn, ny + 5], 2, css(T.linha, 0.6));
+    }
     if (na > 0.05) for (let i = 0; i < 3; i++) { const y = olhoY - 8 + i * 8; for (const l of [-1, 1]) risco(c, [nx * 0.3 + fx * 0.7 + l * 2, y + 3], [fx + l * 9, y], [fx + l * 17, y - 5 - i], 2, css(T.funda, na * (0.85 - i * 0.15))); }
 
     // boca
-    const mx = fx * 0.92 + u * 5, my = 62 + bdy + fy * 0.9 + (F.bigode ? 9 : 0) - na * 2;
-    marcas(c, F, T, { fx, fy, nx, ny, mx, my, olhoY, u, q });
-    if (F.barba) barba(c, F, k, { mx, my, q, u, fy });
+    if (tq) { c.save(); c.clip(cabeca.p); }
+    marcas(c, F, T, { cov: novo ? Math.min(43 * Math.max(0.85, F.bocaW || 1), P.maxW + 1) : 43, fx, fy, nx, ny, mx, my, olhoY, u, q });
+    if (tq) c.restore();
+    if (F.barba && tq) deLado(() => Pf.barba(c, G, k, { mx: lado * mx, my, q, xc: lado * mx - 25 * (F.bocaW || 1), frente: bordaEm(pts34, my, 1), queixoX: 35 * Math.abs(u) }, cabeca34));
+    else if (F.barba) barba(c, F, k, { mx, my, q, u, fy });
     // sulco nasolabial: acompanha nariz e canto da boca
+    if (tq) { c.save(); c.clip(cabeca.p); }
     for (const l of [-1, 1]) {
       const s = l > 0 ? 'E' : 'D', riso = Math.max(0, k['boca_canto_' + s]);
       const a = lim(Math.max(riso * 0.85, na, k.labio_sup * 0.75, k.bochecha * 0.8) + (F.vinco ? F.vinco * 1.15 : 0)) * (0.55 + 0.45 * F.ruga);
       if (a > 0.04) { const cx = 27 * (1 + 0.34 * k.boca_larga + 0.12 * riso) * (1 - 0.3 * k.boca_bico) + 12; risco(c, [nx + l * 17 * nn, ny - 5], [mx + l * (cx + 4 + riso * 4), ny + 8 - riso * 4], [mx + l * cx, my - riso * 12 + 14], 2.2 + a * 1.4, css(T.funda, 0.75 * a)); }
     }
+    if (tq) c.restore();
     const B = boca(c, F, k, mx, my, T, P);
     const queixoRuga = lim(k.labio_aperta * 0.8 + Math.max(0, -(k.boca_canto_E + k.boca_canto_D) / 2) * 0.6);
     const yq = Math.min(q - 8, B.baixo + 10);
     mancha(c, mx, yq, 17, 5, T.funda, 0.36 * (1 - k.mand_abre));
     if (queixoRuga > 0.05) { risco(c, [mx - 18, yq + 6], [mx, yq - 4], [mx + 18, yq + 6], 3, css(T.funda, 0.8 * queixoRuga)); for (const [dx, dy] of [[-7, 9], [2, 11], [9, 8], [-1, 6]]) mancha(c, mx + dx, Math.min(q - 4, yq + dy), 3.4, 2.4, T.funda, 0.7 * k.labio_aperta); }
-    if (F.bigode) bigodes(c, F, k, mx, Math.max(ny + 11, Math.min(my - 14, B.cima - 4))); // entre o nariz e o lábio: a boca fica à vista
+    if (F.bigode && tq) { c.save(); c.translate(mx, 0); c.scale(0.86, 1); c.translate(-mx, 0); }
+    if (F.bigode) bigodes(c, F, k, mx, Math.max(novo ? ny + fundoNariz(F) * nn + 3 : ny + 11, Math.min(my - 14, B.cima - 4))); // entre o nariz e o lábio: a boca fica à vista
+    if (F.bigode && tq) c.restore();
 
     // cabelo da frente, sobrancelhas por cima
-    c.save(); c.translate(0, hy); cabeloFrente(c, quem, F, u, cab); c.restore();
+    const Ac = extra('Acessorios', './acessorios.js');
+    if (tq) deLado(() => { const cobre = Pf.cobreOrelha(F), or = () => Pf.orelha(c, G, T, k, inc * 9); if (cobre) or(); c.save(); c.translate(0, hy); Pf.cabeloFrente(c, G, cab, cabeca34, q); c.restore(); if (!cobre) or(); });
+    c.save(); c.translate(0, hy); estica(-20); if (!tq) cabeloFrente(c, quem, FC, u, cab);
+    if (Ac && Ac.chapeu) Ac.chapeu(c, F, { fx, olhoY: (olhoY - hy + 20) / kc - 20, u, W: FC.larg }); // no espaço do cabelo: acompanha a altura do crânio
+    c.restore();
     const sc = tons(F.corSobr || F.cabelo);
     for (const l of [-1, 1]) {
-      const s = l > 0 ? 'E' : 'D', longe = Math.max(0, l * u), bx = fx + l * 39 * (1 - 0.17 * longe), by = olhoY - 35, i1 = si(s), i2 = se(s);
+      const s = l > 0 ? 'E' : 'D', longe = Math.max(0, l * u), bx = olhos[l].x, by = olhoY - 35 - (F.sobrDy || 0), sl = F.sobrLarg || 1, si0 = F.sobrIncl || 0, dentroS = F.sobrJunta ? 39 * (F.olhoDist || 1) - 2 : 23 * sl, i1 = si(s), i2 = se(s);
       const arreg = Math.max(0, k['palp_sup_' + s]) * 2;
-      const a = [bx - l * (23 + franz * 7) * (1 - 0.2 * longe), by + 3 - i1 * (15 + 3 * Math.max(0, i1)) + franz * 9 * (1 - 0.85 * Math.max(0, i1)) - arreg], b = [bx + l * 27 * (1 - 0.24 * longe), by + 5 - i2 * 13 - franz * 1.5 - arreg];
+      const a = [bx - l * (dentroS + (F.sobrJunta ? 0 : franz * 7)) * (1 - 0.2 * longe), by + 3 + si0 - i1 * (15 + 3 * Math.max(0, i1)) + franz * 9 * (1 - 0.85 * Math.max(0, i1)) - arreg], b = [bx + l * 27 * sl * (1 - 0.24 * longe), by + 5 - si0 - i2 * 13 - franz * 1.5 - arreg];
       const retaS = F.sobrReta ? 0.25 : 1;
       const arco = 7 * retaS * (F.sobrArco || 1) + Math.max(0, i2 + i1) * 2.5 - franz * 6 - Math.max(0, -(i1 + i2) / 2) * 5, m = [(a[0] + b[0]) / 2 + l * 4, (a[1] + b[1]) / 2 - arco], g = 6.2 * (0.55 + 0.45 * F.sobr);
       const em = (t) => { const v = 1 - t; return [v * v * a[0] + 2 * v * t * m[0] + t * t * b[0], v * v * a[1] + 2 * v * t * m[1] + t * t * b[1]]; };
-      const pts = [], bai = []; for (let i = 0; i <= 8; i++) { const t = i / 8, p = em(t), h = g * (t < 0.15 ? 0.72 + t * 1.8 : 1 - (t - 0.15) * 0.98); pts.push([p[0], p[1] - h]); bai.push([p[0], p[1] + h * 0.8]); }
+      const pts = [], bai = []; for (let i = 0; i <= 8; i++) { const t = i / 8, p = em(t), h = g * (novo ? 0.42 + 0.58 * Math.sin(Math.PI * Math.min(1, t * 0.8 + 0.2)) - Math.max(0, t - 0.4) * 0.35 : t < 0.15 ? 0.72 + t * 1.8 : 1 - (t - 0.15) * 0.98); pts.push([p[0], p[1] - h]); bai.push([p[0], p[1] + h * 0.8]); }
       const f = macia([...pts, ...bai.reverse()]); c.fillStyle = css(sc.sombra); c.fill(f.p); c.strokeStyle = css(sc.linha, 0.8); c.lineWidth = 1.6; c.stroke(f.p);
       c.save(); c.clip(f.p); for (let i = 0; i < 12; i++) { const p = em(i / 12); risco(c, [p[0] - l * 2, p[1] + g], [p[0] + l * 3, p[1]], [p[0] + l * 8, p[1] - g], 1.1, css(i % 2 ? sc.funda : sc.alta, 0.3)); } c.restore();
       if (F.sobrFalha === l) { const p = em(0.68); curva(c, [p[0] - 2, p[1] - 10], [p[0], p[1] - 3], [p[0], p[1] + 2], [p[0] + 3, p[1] + 9], 3.4, css(T.base)); }
     }
-    if (F.brinco) for (const l of [-1, 1]) if (l * u <= 0.32) { c.fillStyle = F.brinco; c.beginPath(); c.arc(l * (W * 1.02) + l * 3, 32 + inc * 9, 5, 0, TAU); c.fill(); c.strokeStyle = 'rgba(60,40,10,0.8)'; c.lineWidth = 1.5; c.stroke(); }
+    if (Ac && Ac.oculos) Ac.oculos(c, F, { fx, olhoY, u, W });
+    if (F.brinco && !tq) for (const l of [-1, 1]) if (l * u <= 0.32) { c.fillStyle = F.brinco; c.beginPath(); c.arc(l * (W * 1.02) + l * 3, 6 + 26 * (F.orelha || 1) + (F.orelhaDy || 0) + inc * 9, 5, 0, TAU); c.fill(); c.strokeStyle = 'rgba(60,40,10,0.8)'; c.lineWidth = 1.5; c.stroke(); }
 
     // lágrima
     if (k.lagrima > 0.12) {
@@ -523,7 +670,7 @@
     c.restore();
   }
 
-  const Rosto = { desenhar, canais: NOMES, personagens: Object.keys(FICHAS), fichas: FICHAS };
+  const Rosto = { desenhar, canais: NOMES, personagens: Object.keys(FICHAS), fichas: FICHAS, pincel: { macia, volume, tons, elipse, risco, mancha, tonsPele, rgb, css, mis, mul, sorte, curva, fios, mecha, gota, cachos, pontos, suave, alturaCranio, larguraEm, espelhado, QUEIXOS, DENTES } };
   if (typeof module !== 'undefined' && module.exports) module.exports = Rosto;
   if (raiz) raiz.Rosto = Rosto;
 })(typeof window !== 'undefined' ? window : null);

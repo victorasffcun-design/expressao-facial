@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><body style="margin:0;background:#c9c2b2"><canvas id="t"></canvas>
+<script src="../rosto.js"></script><script src="../acessorios.js"></script><script src="../perfil.js"></script><script src="../corpo-kit.js"></script><script src="../kit.js"></script><script src="../maos.js"></script><script src="../corpo.js"></script><script src="corpos-lista.js"></script>
+<script>
+// folha de corpos parados: cada personagem nas 3 vistas. ?i=0,3 mostra só alguns; ?e=0.4 escala; ?por=2 personagens por linha
+const q = new URLSearchParams(location.search), l = q.get('i') ? q.get('i').split(',').map((i) => L[+i]) : L, E = +(q.get('e') || 0.36), por = Math.min(l.length, +(q.get('por') || 2)), LX = 1400 * E, LY = 2720 * E, cv = document.getElementById('t'), c = cv.getContext('2d');
+cv.width = LX * 3 * por; cv.height = Math.ceil(l.length / por) * LY; c.fillStyle = '#c9c2b2'; c.fillRect(0, 0, cv.width, cv.height);
+l.forEach(([nome, o], n) => {
+  const F = Kit.criar(o), px = (n % por) * LX * 3, py = Math.floor(n / por) * LY;
+  V.forEach((vista, j) => {
+    const x = px + LX * (j + 0.5), chao = py + LY - 210 * E;
+    c.fillStyle = 'rgba(60,45,35,0.18)'; c.beginPath(); c.ellipse(x, chao, LX * 0.36, 52 * E, 0, 0, 7); c.fill();
+    c.save(); c.translate(x, chao); c.scale(E, E); Corpo.desenhar(c, F, Corpo.parado(F, vista), { vista }); c.restore();
+  });
+  c.fillStyle = '#3a3028'; c.font = 72 * E + 'px sans-serif'; c.textAlign = 'center'; c.fillText(nome, px + LX * 1.5, py + LY - 62 * E);
+});
+</script>

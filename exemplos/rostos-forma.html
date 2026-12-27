@@ -1,0 +1,14 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>24 formas de rosto</title><style>body{margin:0;background:#8fa3ab;font:13px system-ui}</style></head><body>
+<canvas id="t" width="1800" height="1360"></canvas>
+<script src="../rosto.js"></script><script src="../kit.js"></script>
+<script>
+// mesma pele, mesma roupa, sem cabelo, barba, marca, óculos nem chapéu: só a forma muda
+const idades = ['adulto', 'adulto', 'adulto', 'maduro', 'adulto', 'adolescente', 'adulto', 'idoso'];
+const fichas = Kit.elenco(Array.from({ length: 24 }, (_, i) => ({ idade: idades[i % 8], sexo: i % 2 ? 'm' : 'f', penteado: 'careca', cabelo: 'castanho_escuro', pele: 'morena_clara', iris: 'castanho', barba: 'nenhuma', bigode: false, marcas: [], oculos: 'nenhum', chapeu: 'nenhum', ajustes: { roupa: '#35608c', brinco: null, labio: '#a85a4a' } })));
+const c = document.getElementById('t').getContext('2d');
+fichas.forEach((f, i) => {
+  c.save(); c.translate(112 + (i % 8) * 225, 200 + Math.floor(i / 8) * 450); c.scale(0.77, 0.77); Rosto.desenhar(c, {}, f); c.restore();
+  c.fillStyle = '#1d232b'; c.font = '13px system-ui'; c.textAlign = 'center';
+  const e = f.escolha; [`${i + 1}. ${e.rosto}, queixo ${e.queixo}`, `olhos ${e.olhos}, nariz ${e.nariz}`, `boca ${e.boca}, orelhas ${e.orelhas}`].forEach((s, l) => c.fillText(s, 112 + (i % 8) * 225, 402 + Math.floor(i / 8) * 450 + l * 16));
+});
+</script></body></html>

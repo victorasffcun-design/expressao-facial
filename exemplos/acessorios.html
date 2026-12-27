@@ -1,0 +1,29 @@
+<!doctype html><meta charset="utf-8"><body style="margin:0;background:#e9e2d4"><canvas id="t" width="1600" height="1500"></canvas>
+<script src="../rosto.js"></script><script src="../kit.js"></script><script src="../acessorios.js"></script>
+<script>
+const c = document.getElementById('t').getContext('2d'), A = Acessorios;
+c.fillStyle = '#e9e2d4'; c.fillRect(0, 0, 1600, 1500);
+const itens = [...A.CHAPEUS.map((v) => ['chapeu', v]), ...A.OCULOS.map((v) => ['oculos', v])];
+const cabelos = ['blackpower', 'moicano', 'topete', 'coque'];
+// reproduz o espaço de desenho de rosto.js; se os ganchos já existirem, Rosto.desenhar desenha sozinho
+const hooks = !!(Rosto.pincel);
+itens.forEach(([tipo, v], j) => cabelos.forEach((p, i) => {
+  const sexo = p === 'coque' ? 'f' : 'm';
+  const F = Kit.criar({ idade: 'adulto', sexo, semente: 3 + i, penteado: p, ajustes: { oculos: null, chapeu: null } });
+  F[tipo] = v;
+  const u = (j + i) % 4 === 3 ? 0.37 : 0, canais = { cab_giro: u / 0.62 };
+  c.save(); c.translate(100 + j * 175, 190 + i * 300); c.scale(0.56, 0.56);
+  Rosto.desenhar(c, canais, F);
+  if (!hooks) { c.scale(1.2, 1.2); c.translate(0, -6); A[tipo](c, F, { fx: u * 30, olhoY: F.olhoDy || 0, u, W: F.larg }); }
+  c.restore();
+  c.fillStyle = '#333'; c.font = '14px sans-serif'; c.textAlign = 'center'; c.fillText(v + ' · ' + p + (u ? ' · virado' : ''), 100 + j * 175, 316 + i * 300);
+}));
+// idades e combinação chapéu + óculos
+['bebe', 'crianca', 'idoso', 'maduro', 'adolescente', 'idoso'].forEach((idade, i) => {
+  const F = Kit.criar({ idade, sexo: i % 2 ? 'm' : 'f', semente: 9 + i, ajustes: { oculos: null, chapeu: null } });
+  F.chapeu = ['gorro', 'bone', 'social', 'palha', 'bone', 'lenco'][i]; F.oculos = idade === 'bebe' ? null : A.OCULOS[i % 4];
+  c.save(); c.translate(135 + i * 265, 1350); c.scale(0.6, 0.6); Rosto.desenhar(c, {}, F);
+  if (!hooks) { const g = { fx: 0, olhoY: F.olhoDy || 0, u: 0, W: F.larg }; c.scale(1.2, 1.2); c.translate(0, -6); A.chapeu(c, F, g); A.oculos(c, F, g); }
+  c.restore();
+});
+</script>

@@ -1,0 +1,20 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Mãos: poses, lados, tons e ângulos</title><style>body{margin:0;background:#8fa3ab}</style></head><body>
+<canvas id="t" width="1700" height="1240"></canvas>
+<script src="../rosto.js"></script><script src="../maos.js"></script>
+<script>
+const c = document.getElementById('t').getContext('2d');
+const { tonsPele, rgb } = Rosto.pincel;
+const peles = ['#f0c8a8', '#c99670', '#70462f'];
+const angulos = [['baixo', Math.PI / 2], ['direita', 0], ['cima', -Math.PI / 2], ['diagonal', Math.PI * 0.8]];
+const texto = (s, x, y) => { c.fillStyle = '#1d232b'; c.font = 'bold 14px system-ui'; c.textAlign = 'center'; c.fillText(s, x, y); };
+// colunas: 4 ângulos x (D à esquerda, E à direita); blocos: 3 tons de pele
+angulos.forEach(([n], a) => ['D', 'E'].forEach((l, j) => texto(n + ' ' + l, 190 + (a * 2 + j) * 195, 20)));
+Maos.poses.forEach((pose, p) => {
+  const y = 130 + p * 230;
+  c.save(); c.translate(24, y); c.rotate(-Math.PI / 2); texto(pose, 0, 0); c.restore();
+  angulos.forEach(([, ang], a) => ['D', 'E'].forEach((lado, j) => {
+    const cx = 190 + (a * 2 + j) * 195, pele = peles[(a + j + p) % 3], s = 150;
+    Maos.desenhar(c, pose, cx - Math.cos(ang) * 68, y - Math.sin(ang) * 68, ang, s, tonsPele(rgb(pele)), lado);
+  }));
+});
+</script></body></html>

@@ -1,0 +1,32 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Frente, três quartos e perfil</title><style>body{margin:0;background:#e9e2d4}canvas{display:block}</style></head><body>
+<canvas id="t" width="2000" height="1560"></canvas>
+<!-- perfil.js é opcional: rosto.js usa se estiver carregado -->
+<script src="../acessorios.js"></script><script src="../perfil.js"></script><script src="../rosto.js"></script><script src="../kit.js"></script><script src="../expressoes.js"></script>
+<script>
+const PESSOAS = [
+  ['bebê', {"idade":"bebe","sexo":"f","semente":1102,"pele":"morena","oculos":"nenhum","chapeu":"nenhum","penteado":"bebe"}],
+  ['criança · boné', {"idade":"crianca","sexo":"m","semente":4000,"pele":"rosada","oculos":"nenhum","chapeu":"bone","penteado":"curtinho"}],
+  ['criança · chanel', {"idade":"crianca","sexo":"f","semente":3310,"pele":"negra_clara","oculos":"nenhum","chapeu":"nenhum","penteado":"chanel"}],
+  ['adulta · cabelo crespo', {"idade":"adulto","sexo":"f","semente":7203,"pele":"clara","oculos":"nenhum","chapeu":"nenhum","penteado":"blackpower"}],
+  ['adulto · dreads e óculos', {"idade":"adulto","sexo":"m","semente":8000,"pele":"retinta","oculos":"gatinho","chapeu":"nenhum","penteado":"dreads"}],
+  ['adulto · barba cheia', {"idade":"adulto","sexo":"m","semente":8303,"pele":"clara","oculos":"nenhum","chapeu":"nenhum","penteado":"espetado"}],
+  ['idosa · coque', {"idade":"idoso","sexo":"f","semente":11000,"pele":"clara","oculos":"nenhum","chapeu":"nenhum","penteado":"coque"}],
+  ['idoso · chapéu e barba longa', {"idade":"idoso","sexo":"m","semente":12102,"pele":"negra_clara","oculos":"nenhum","chapeu":"social","penteado":"calvo"}]
+].map(([nome, o]) => [nome, Kit.criar(o)]);
+const VISTAS = [['frente', 'frente'], ['tres_quartos', 'três quartos'], ['perfil', 'perfil']];
+// [expressão, pessoa, lado]
+const CARAS = [['alegria', 3, 1], ['raiva', 5, -1], ['choro', 6, 1], ['susto', 1, -1]];
+const c = document.getElementById('t').getContext('2d');
+c.fillStyle = '#e9e2d4'; c.fillRect(0, 0, 2000, 1560);
+const texto = (s, x, y, f = '16px system-ui') => { c.fillStyle = '#2b2621'; c.font = f; c.textAlign = 'center'; c.fillText(s, x, y); };
+const rosto = (f, canais, opcoes, x, y, e) => { c.save(); c.translate(x, y); c.scale(e, e); Rosto.desenhar(c, canais, f, opcoes); c.restore(); };
+PESSOAS.forEach(([nome, f], i) => {
+  VISTAS.forEach(([vista], j) => rosto(f, {}, { vista }, 125 + i * 250, 158 + j * 315, 0.6 * f.escala));
+  texto(nome, 125 + i * 250, 965);
+});
+CARAS.forEach(([id, p, lado], i) => {
+  const e = EXPRESSOES.find((x) => x.id === id);
+  rosto(PESSOAS[p][1], e.canais, { vista: 'perfil', lado }, 250 + i * 500, 1270, 0.98 * PESSOAS[p][1].escala);
+  texto(e.nome_pt + (lado < 0 ? ' · lado -1' : ' · lado 1'), 250 + i * 500, 1535, '18px system-ui');
+});
+</script></body></html>

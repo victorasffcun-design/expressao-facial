@@ -1,0 +1,58 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>40 rostos novos</title><style>body{margin:0;background:#e9e2d4}canvas{display:block}</style></head><body>
+<canvas id="t" width="2000" height="1700"></canvas>
+<!-- acessorios.js antes: Kit.criar sorteia óculos/chapéu e Rosto.desenhar os desenha por window.Acessorios -->
+<script src="../acessorios.js"></script><script src="../rosto.js"></script><script src="../kit.js"></script>
+<script>
+// [idade, rótulo da idade, sexo, rótulo do sexo, quantos]
+const GRUPOS = [
+  ['bebe', 'bebê', 'f', 'menina', 3], ['bebe', 'bebê', 'm', 'menino', 3],
+  ['crianca', 'criança', 'f', 'menina', 4], ['crianca', 'criança', 'm', 'menino', 3],
+  ['adolescente', 'adolescente', 'f', 'menina', 3], ['adolescente', 'adolescente', 'm', 'menino', 4],
+  ['adulto', 'adulto', 'f', 'mulher', 4], ['adulto', 'adulto', 'm', 'homem', 4],
+  ['maduro', 'maduro', 'f', 'mulher', 3], ['maduro', 'maduro', 'm', 'homem', 3],
+  ['idoso', 'idoso', 'f', 'mulher', 3], ['idoso', 'idoso', 'm', 'homem', 3]];
+// quem usa o quê, pela posição na folha (0 a 39); os demais ficam sem nada
+const OCULOS = { 7: 'redondo', 17: 'quadrado', 21: 'redondo', 24: 'gatinho', 29: 'quadrado', 31: 'meialua', 33: 'quadrado', 35: 'gatinho', 37: 'meialua' };
+const CHAPEUS = { 4: 'gorro', 10: 'bone', 18: 'bone', 26: 'gorro', 30: 'social', 32: 'palha', 36: 'lenco', 38: 'social', 39: 'palha' };
+const PELES = Object.keys(Kit.PELES);
+
+const fichas = [], rotulos = [], menores = [];
+GRUPOS.forEach(([idade, nomeIdade, sexo, nomeSexo, n], g) => {
+  const ini = fichas.length;
+  const lista = Array.from({ length: n }, (_, i) => ({
+    idade, sexo, semente: 1000 * (g + 1) + 101 * i,
+    pele: PELES[((ini + i) * 3 + g) % PELES.length], // todos os tons aparecem, sem vizinhos iguais
+    oculos: OCULOS[ini + i] || 'nenhum', chapeu: CHAPEUS[ini + i] || 'nenhum',
+    ...(ini + i === 1 ? { penteado: 'bebe' } : {}) // as três bebês saíam com o mesmo cacheado
+  }));
+  const grupo = Kit.elenco(lista);
+  grupo.forEach((a, i) => grupo.slice(i + 1).forEach((b) => menores.push(Kit.diferenca(a, b))));
+  grupo.forEach((f) => { fichas.push(f); rotulos.push(nomeIdade + ' · ' + nomeSexo); });
+});
+
+const c = document.getElementById('t').getContext('2d');
+c.fillStyle = '#e9e2d4'; c.fillRect(0, 0, 2000, 1700);
+// cada um é desenhado numa tela própria e medido: assim dá para conferir corte e encaixe na célula
+const T = 700, tmp = document.createElement('canvas'); tmp.width = tmp.height = T;
+const t = tmp.getContext('2d', { willReadFrequently: true });
+const K = 0.64, COL = 250, LIN = 332, TOPO = 40, BASE = 288; // BASE = onde termina o desenho dentro da célula
+let cortes = 0, comOculos = 0, comChapeu = 0;
+fichas.forEach((f, i) => {
+  t.clearRect(0, 0, T, T);
+  t.save(); t.translate(T / 2, T / 2); t.scale(K * f.escala, K * f.escala); Rosto.desenhar(t, {}, f); t.restore();
+  const d = t.getImageData(0, 0, T, T).data;
+  let x0 = T, y0 = T, x1 = 0, y1 = 0;
+  for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) if (d[(y * T + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  const col = i % 8, lin = Math.floor(i / 8), cx = col * COL + COL / 2, cy = TOPO + lin * LIN;
+  const dy = cy + BASE - y1; // ombros na mesma linha
+  if (x0 - T / 2 < -COL / 2 || x1 - T / 2 > COL / 2 || dy + y0 < cy) cortes++;
+  c.drawImage(tmp, cx - T / 2, dy);
+  c.fillStyle = '#2b2621'; c.font = '16px system-ui'; c.textAlign = 'center';
+  c.fillText(rotulos[i], cx, cy + BASE + 24);
+  if (f.oculos) comOculos++; if (f.chapeu) comChapeu++;
+});
+c.fillStyle = '#2b2621'; c.font = 'bold 20px system-ui'; c.textAlign = 'left';
+c.fillText(fichas.length + ' rostos novos', 20, 28);
+c.font = '12px system-ui'; c.textAlign = 'right'; c.fillStyle = '#7a7166';
+c.fillText(`conferência: ${cortes} fora da célula · menor diferença no grupo ${Math.min(...menores).toFixed(2)} · óculos ${comOculos} · chapéus ${comChapeu}`, 1980, 28);
+</script></body></html>

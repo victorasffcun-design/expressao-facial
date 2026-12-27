@@ -1,0 +1,15 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>6 rostos, 4 expressões</title><style>body{margin:0;background:#8fa3ab}</style></head><body>
+<canvas id="t" width="1800" height="1360"></canvas>
+<script src="../rosto.js"></script><script src="../kit.js"></script><script src="../expressoes.js"></script>
+<script>
+const base = { oculos: 'nenhum', chapeu: 'nenhum' };
+const fichas = Kit.elenco([
+  { idade: 'crianca', sexo: 'f' }, { idade: 'adolescente', sexo: 'm' }, { idade: 'adulto', sexo: 'f' }, { idade: 'adulto', sexo: 'm', barba: 'cheia' }, { idade: 'maduro', sexo: 'm', bigode: true }, { idade: 'idoso', sexo: 'f' }
+].map((o) => Object.assign(o, base)));
+const c = document.getElementById('t').getContext('2d');
+['neutro', 'raiva', 'medo', 'gargalhada'].forEach((id, l) => {
+  const e = EXPRESSOES.find((x) => x.id === id), k = e ? e.canais : {};
+  fichas.forEach((f, i) => { c.save(); c.translate(150 + i * 300, 178 + l * 340); c.scale(0.68, 0.68); Rosto.desenhar(c, k, f); c.restore(); });
+  c.fillStyle = '#1d232b'; c.font = '16px system-ui'; c.fillText(id, 8, 20 + l * 340);
+});
+</script></body></html>
