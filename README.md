@@ -7,3 +7,6 @@ Personagens de desenho em código (canvas 2D): rosto, olhos, boca, dentes, cabel
 **Montar personagens:** baixe o repositório e abra `kit.html`. **Ver expressões:** abra `visor.html` (o painel do corpo usa a skill [movimento-humano](https://github.com/victorasffcun-design/movimento-humano), na pasta ao lado).
 
 **Instalar como skill:** copie a pasta para `~/.claude/skills/expressao-facial`.
+
+## Licença
+MIT (`LICENSE`).
