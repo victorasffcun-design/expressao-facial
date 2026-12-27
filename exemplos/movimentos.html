@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><body style="margin:0;background:#c9c2b2"><canvas id="t"></canvas>
+<script src="../rosto.js"></script><script src="../acessorios.js"></script><script src="../perfil.js"></script><script src="../corpo-kit.js"></script><script src="../kit.js"></script><script src="../maos.js"></script><script src="../corpo.js"></script><script src="../pose.js"></script><script src="../animar.js"></script><script src="../../movimento-humano/dados.js"></script><script src="corpos-lista.js"></script>
+<script>
+// quadros soltos de movimentos. ?m=id:personagem:vista;...  ?n=quadros ?passo=s ?e=escala
+const q = new URLSearchParams(location.search);
+const M = (q.get('m') || 'andar-normal:1:perfil;correr:3:tres_quartos;conversar-explicando-com-as-maos:0:frente;acenar-ola:15:frente;gargalhar:2:tres_quartos;sentar-na-cadeira-e-levantar:4:perfil;salsa:12:frente;levantar-peso:3:frente').split(';').map((s) => s.split(':'));
+const n = +(q.get('n') || 6), passo = +(q.get('passo') || 0.45), E = +(q.get('e') || 0.22), LX = 2200 * E, LY = 2900 * E, cv = document.getElementById('t'), c = cv.getContext('2d');
+cv.width = LX * n; cv.height = LY * M.length; c.fillStyle = '#c9c2b2'; c.fillRect(0, 0, cv.width, cv.height);
+M.forEach(([id, i, vista], l) => {
+  const F = Kit.criar(L[+i][1]);
+  for (let k = 0; k < n; k++) {
+    c.save(); c.translate(LX * (k + 0.5), LY * (l + 1) - 120 * E); c.scale(E, E); Animar.desenhar(c, F, MOVIMENTOS, id, 0.2 + k * passo, { vista, noLugar: true }); c.restore();
+  }
+  c.fillStyle = '#3a3028'; c.font = '16px sans-serif'; c.fillText(id + ' (' + vista + ')', 8, LY * l + 20);
+});
+</script>

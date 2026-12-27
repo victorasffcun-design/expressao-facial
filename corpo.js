@@ -136,7 +136,17 @@
   function fio(c, pts, w, cor, ponto) { if (pts.length < 2) return; c.save(); c.strokeStyle = cor; c.lineWidth = w; c.lineCap = ponto ? 'butt' : 'round'; c.lineJoin = 'round'; if (ponto) c.setLineDash(ponto); tracado(c, pts); c.stroke(); c.restore(); }
   const PONTO = [11, 7];
   /** dobra de pano ou de pele: sulco escuro com a luz do lado de cima */
-  function prega(c, a, m, b, w, t, k = 1) { const d = w * 0.75, q = (p) => [p[0] - d * 0.6, p[1] - d]; risco(c, q(a), q(m), q(b), w, css(t.alta, 0.34 * k)); risco(c, xy(a), xy(m), xy(b), w, css(t.funda, 0.66 * k)); }
+  function prega(c, a, m, b, w, t, k = 1) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy); if (l < 2) return;
+    let nx = -dy / l, ny = dx / l; if (ny < 0) { nx = -nx; ny = -ny; } // n aponta para baixo: a sombra fica sob a crista
+    const g = Math.min(w * 1.25, l * 0.2), cunha = (cor, forca, sobe) => {
+      const gr = c.createLinearGradient(a[0], a[1], b[0], b[1]); gr.addColorStop(0, css(cor, forca)); gr.addColorStop(0.45, css(cor, forca * 0.75)); gr.addColorStop(1, css(cor, 0));
+      c.fillStyle = gr; c.beginPath(); c.moveTo(a[0] - nx * sobe, a[1] - ny * sobe);
+      c.quadraticCurveTo(m[0] + nx * (g - sobe), m[1] + ny * (g - sobe), b[0] - nx * sobe, b[1] - ny * sobe);
+      c.quadraticCurveTo(m[0] - nx * (g * 0.25 + sobe), m[1] - ny * (g * 0.25 + sobe), a[0] - nx * sobe, a[1] - ny * sobe); c.fill();
+    };
+    cunha(t.alta, 0.34 * k, g * 0.75); cunha(t.funda, 0.68 * k, 0);
+  }
   const botao = (c, p, r, t, cor) => { c.fillStyle = css(cor || mis(t.alta, [255, 255, 255], 0.5)); c.beginPath(); c.arc(p[0], p[1], r, 0, TAU); c.fill(); c.strokeStyle = css(t.linha, 0.85); c.lineWidth = 2.4; c.stroke(); c.fillStyle = css(t.linha, 0.8); for (const s of [-1, 1]) { c.beginPath(); c.arc(p[0] + s * r * 0.32, p[1], r * 0.17, 0, TAU); c.fill(); } };
   const METAL = tons('#c9a24a'), PRATA = tons('#b4b8be');
   /** ponto (s = 0..1 ao comprido, k = -1..1 de lado a lado) de uma cadeia */
@@ -290,9 +300,9 @@
     const eixo = (v) => (v < 0 ? soma(N, topo, -v * Lt) : v > 1 ? soma(Q, desce, (v - 1) * Lt) : bezier(N, ctrl, Q, v));
     const aj = Math.max(C.ombro - C.bracoEsp, 0.3 * C.ombro) / 2, ci = C.cintura / 2, qu = C.quadril / 2, be = C.bracoEsp, fem = F.sexo ? F.sexo === 'f' : !F.bigode && !F.barba;
     const busto = fem && !jovem ? 0.1 : 0, forte = C.tipo === 'forte' ? 0.05 : 0, peito = Math.max(aj + be * 0.06, ci * 0.92);
-    const A = curva([[0, aj * 0.98], [0.1, aj + be * 0.1], [0.3, peito], [0.7, ci], [1.02, qu * 0.99], [1.14, qu], [1.4, qu * 1.02]]);
+    const A = curva([[0, aj * 0.72], [0.05, aj * 0.88], [0.11, aj * 0.99], [0.18, aj + be * 0.06], [0.3, peito], [0.7, ci], [1.02, qu * 0.99], [1.14, qu], [1.4, qu * 1.02]]);
     // barriga redonda: cheia do alto do estômago ao umbigo, volta para dentro só no pé dela
-    const fr = curva([[0, 0.2 * aj + 0.06], [0.1, 0.42 * aj + 0.06 + bg * 0.1], [0.32, 0.56 * peito + busto + forte + bg * 0.6], [0.45, 0.54 * peito + busto * 0.6 + bg * 0.93], [0.57, 0.54 * ci + bg * 1.03], [0.68, 0.54 * ci + bg * 1.05], [0.82, 0.52 * qu + bg * 0.93], [0.95, 0.5 * qu + bg * 0.62], [1.06, 0.48 * qu + bg * 0.34], [1.15, 0.46 * qu + bg * 0.08], [1.27, C.pernaEsp * 0.5 + 0.03], [1.4, C.pernaEsp * 0.5 + 0.04]]);
+    const fr = curva([[0, 0.2 * aj + 0.06], [0.1, 0.42 * aj + 0.06 + bg * 0.1], [0.32, 0.56 * peito + busto + forte + bg * 0.34], [0.45, 0.54 * peito + busto * 0.6 + bg * 0.7], [0.57, 0.54 * ci + bg * 0.96], [0.69, 0.54 * ci + bg * 1.08], [0.82, 0.52 * qu + bg * 0.98], [0.95, 0.5 * qu + bg * 0.66], [1.06, 0.48 * qu + bg * 0.3], [1.15, 0.46 * qu + bg * 0.08], [1.27, C.pernaEsp * 0.5 + 0.03], [1.4, C.pernaEsp * 0.5 + 0.04]]);
     const cv = C.curvatura * 0.14, tr = curva([[0, 0.3 * aj + 0.06], [0.14, 0.5 * aj + 0.06 + cv], [0.32, 0.52 * peito + cv + forte], [0.7, 0.44 * ci], [1.0, 0.6 * qu], [1.12, 0.56 * qu], [1.27, C.pernaEsp * 0.5], [1.4, C.pernaEsp * 0.5]]);
     /** corte do tronco na altura v (0 = linha dos ombros, 1 = Hips): centro, normal na tela e medidas em pixels */
     function corte(v, o = {}) {
@@ -385,7 +395,11 @@
     const ombro = soma(J[l + 'Arm'], M.sobe, -(r * 0.88 + 0.058 * H)), punho = 0.165 * C.mao * H, solta = (s) => { const k = lim((s - 0.78) / 0.22); return k * k * (3 - 2 * k); };
     const pts = amostra(ombro, J[l + 'ForeArm'], J[l + 'Hand'], (s) => mix(r * perfil(s) * (F.idosa ? 0.96 : 1), punho, solta(s)));
     const m = pts[24], u = direcao2(pts[12], pts[36]), meio = M.eixo(0.5); // lado de dentro: o que olha para o tronco
-    return { l, pts, r, curto: M.bebe, mao: J[l + 'Hand'], cot: J[l + 'ForeArm'], ombro, dentro: (meio.x - m.x) * u[1] - (meio.y - m.y) * u[0] < 0 ? -1 : 1 };
+    const dentro = (meio.x - m.x) * u[1] - (meio.y - m.y) * u[0] < 0 ? -1 : 1;
+    // ombro em rampa: em cima o braço é fino e puxado para o tronco, então a linha do ombro desce sem fazer bola
+    const v = direcao2(pts[0], pts[12]);
+    pts.forEach((p, i) => { const k = lim(i / 48 / 0.22), f = M.frente.z < -0.2 ? 1 : mix(0.68, 1, k * (2 - k)), d = p.r * (1 - f) * 0.7 * dentro; const sb = p.r * (1 - f) * 0.9; p.x += v[1] * d + M.sobe.x * sb; p.y += M.sobe.y * sb - v[0] * d; p.r *= f; }); // sobe o que afinou: o alto do braço continua na linha do ombro
+    return { l, pts, r, curto: M.bebe, mao: J[l + 'Hand'], cot: J[l + 'ForeArm'], ombro, dentro };
   }
   const MANGA = {
     camiseta: { ate: 0.33, raio: (r, s, i) => r + (0.022 + 0.03 * i) * H },
@@ -432,21 +446,45 @@
   const barraReta = (q) => { const a = q[0], z = q[q.length - 1]; return Math.hypot(z.x - a.x, z.y - a.y) > z.r * 1.25; }; // manga apontada para quem vê: ponta redonda
   function anelBraco(c, B, R) { borda(c, B.pts, R.pele, { fimReto: true, fimAberto: true }); if (MANGA[R.cima]) { const q = manga(B, R); borda(c, q, R.tManga, { fimReto: barraReta(q) }); } }
   function braco(c, B, R, M, o) {
-    const T = o.longe ? escurece(R.pele, o.longe) : R.pele, m = MANGA[R.cima], some = o.solto ? [0.16, 0.42] : null, lado = B.l === 'Left' ? 'E' : 'D', ac = M.C.acessorios || [];
+    const T = o.longe ? escurece(R.pele, o.longe) : R.pele, m = MANGA[R.cima], some = o.solto ? (R.cima === 'regata' ? [0.34, 0.52] : [0.16, 0.42]) : null, lado = B.l === 'Left' ? 'E' : 'D', ac = M.C.acessorios || [];
     const ang = Math.atan2(B.mao.y - B.cot.y, B.mao.x - B.cot.x) || (Math.hypot(B.mao.x - B.cot.x, B.mao.y - B.cot.y) < 1 ? Math.PI / 2 : 0), d = [Math.cos(ang), Math.sin(ang)];
     const Mm = pega('Maos', './maos.js'), comp = M.C.mao * H, punho = () => { if (ac.includes('relogio') && lado === 'E') noPunho(c, B, M, R, 'relogio', m && m.punho); if (ac.includes('pulseira') && lado === 'D') noPunho(c, B, M, R, 'pulseira', m && m.punho); };
     if (Mm && Mm.desenhar) { Mm.desenhar(c, o.mao, B.mao.x, B.mao.y, ang, comp, T, lado); unhas(c, o.mao, B, ang, comp, T, lado, M.C.unhas); }
     else membro(c, [[0, 0.17], [0.3, 0.21], [0.6, 0.2], [0.85, 0.14]].map(([k, r]) => ({ x: B.mao.x + d[0] * comp * k, y: B.mao.y + d[1] * comp * k, r: r * comp })), T, {});
-    if (R.cima === 'regata' && o.tronco) { // cava: o viés da regata contorna o ombro
-      const q = parte(B.pts, 0, 0.36, (r) => r), t = R.tCima; c.save(); c.clip(o.tronco); c.fillStyle = css(t.linha); c.fill(cadeia(q, 0.044 * H + LINHA)); c.fillStyle = css(mis(t.base, t.sombra, 0.6)); c.fill(cadeia(q, 0.044 * H)); c.fillStyle = css(t.linha); c.fill(cadeia(q, LINHA)); c.restore();
+    let vies = null;
+    if (R.cima === 'regata' && o.tronco) { // cava: da alça (no alto do ombro) até a axila; a alça passa por cima do braço
+      const em = noMembro(B.pts), t = R.tCima, r = B.pts[12].r, caido = B.cot.y - B.ombro.y > 0.7 * Math.hypot(B.cot.x - B.ombro.x, B.cot.y - B.ombro.y) && M.sobe.y < -0.94, deLado = !caido || Math.abs(M.Lo.x) < 0.35, cava = new Path2D(), pele = new Path2D();
+      if (deLado) { // de lado, ou com o braço levantado, a cava aparece inteira, em volta do ombro
+        const a = em(0.03, 0), de = [a[0] + M.sobe.x * r * 1.7, a[1] + M.sobe.y * r * 1.7], ax = em(0.34, 0);
+        cava.moveTo(...de); cava.bezierCurveTo(...em(0.05, 1.3), ...em(0.3, 2.1), ...ax); cava.bezierCurveTo(...em(0.3, -2.1), ...em(0.05, -1.3), ...de); pele.addPath(cava);
+      } else {
+        const ax = em(0.3, B.dentro * 0.95), co = M.corte(0, { folga: 0.02 }), lados = [1, -1].map((k) => M.lado(co, k)), perto = lados.reduce((m, q) => (Math.abs(q[0] - B.pts[0].x) < Math.abs(m[0] - B.pts[0].x) ? q : m));
+        const meio = M.eixo(0), de = [mix(meio.x, perto[0], 0.86), mix(meio.y, perto[1], 0.86) - 0.04 * H], ctl = [de[0], mix(de[1], ax[1], 0.92)], fora = Math.sign(B.pts[0].x - meio.x) || 1, W = 2 * H;
+        cava.moveTo(...de); cava.quadraticCurveTo(...ctl, ...ax);
+        pele.addPath(cava); pele.lineTo(ax[0] + fora * W, ax[1]); pele.lineTo(de[0] + fora * W, de[1] - H * 0.4); pele.lineTo(de[0], de[1] - H * 0.4); pele.closePath();
+        if (B.mao.y > ax[1] && B.cot.y > ax[1]) { // braço abaixado: o pano cobre o lado de dentro do ombro
+          const tampa = new Path2D(); tampa.rect(-9000, -9000, 18000, 18000); tampa.moveTo(...de); tampa.quadraticCurveTo(...ctl, ...ax); tampa.lineTo(meio.x, ax[1]); tampa.lineTo(meio.x, de[1] - H * 0.4); tampa.lineTo(de[0], de[1] - H * 0.4); tampa.closePath();
+          c.save(); c.clip(tampa, 'evenodd'); vies = { fim: () => c.restore() };
+        }
+      }
+      const risca = () => { c.save(); c.clip(o.tronco); c.lineJoin = 'round'; c.lineCap = 'round'; for (const [cor, w] of [[t.linha, 0.036 * H + LINHA * 1.6], [mis(t.base, t.sombra, 0.6), 0.036 * H]]) { c.strokeStyle = css(cor); c.lineWidth = w; c.stroke(cava); } c.restore(); };
+      c.save(); c.clip(o.tronco); if (deLado) risca(); c.fillStyle = css(T.base); c.fill(pele); c.restore();
+      if (!deLado) { // ombro numa linha só, do pescoço ao braço (sem a bola do alto do braço)
+        const meio = M.eixo(0), fora = Math.sign(B.pts[0].x - meio.x) || 1, fim = em(0.23, -B.dentro * 0.97), co = M.corte(0, { folga: -0.012 }), l = [1, -1].map((k) => M.lado(co, k, 0.72)), n = (l[0][0] - meio.x) * fora > 0 ? l[0] : l[1];
+        const q = [mix(n[0], fim[0], 0.9), mix(n[1], fim[1], 0.1)], ax = em(0.3, B.dentro * 0.95), om = new Path2D(), cima = new Path2D();
+        cima.moveTo(n[0], n[1]); cima.quadraticCurveTo(...q, ...fim); om.addPath(cima); om.lineTo(...em(0.27, 0)); om.lineTo(...ax); om.lineTo(n[0], n[1] + 0.06 * H); om.closePath();
+        c.save(); c.strokeStyle = css(T.linha); c.lineWidth = LINHA * 2; c.lineCap = 'round'; c.stroke(cima); c.fillStyle = css(T.base); c.fill(om); c.restore();
+      }
+      if (!deLado) { const antes = vies; vies = { fim: () => { if (antes) antes.fim(); risca(); } }; }
     }
     // o antebraço cobre a base da mão: sem risco no punho
     membro(c, estica(B.pts, 0, comp * 0.09), T, { some, emenda: true, fimReto: true, fimAberto: true }, () => relevoBraco(c, B, T, M));
+    if (vies) vies.fim();
     if (!m) { punho(); return; }
     const t = o.longe ? escurece(R.tManga, o.longe) : R.tManga, q = manga(B, R), G = malhaCadeia(q), em = noMembro(q), dd = B.dentro, reta = barraReta(q); if (!m.punho) sombraEm(c, cadeia(B.pts, 0, false, true), cadeia(q, 0, false, reta), T);
     if (m.punho) punho();
-    if (o.solto) { c.fillStyle = css(t.linha, 0.55); c.fill(cadeia(parte(q, 0, 0.2, (r) => r), 3.2)); } // costura da manga no ombro
     membro(c, q, t, { some: some && [0.2, m.ate > 0.5 ? 0.42 : 0.7], emenda: true, fimReto: reta, estampa: R.eManga && (() => estampar(c, malhaCadeia(estica(q, B.r * 1.1, 0)), R.eManga)) }, () => {
+      if (o.solto) fio(c, [em(0.015, -dd * 0.1), em(0.07, dd * 0.55), em(0.15, dd * 0.86), em(0.25, dd * 0.94)], 3, css(t.linha, 0.45)); // costura da cava, só do lado de dentro
       const w = Math.max(6, B.r * 0.12), cruza = (s, ponto, a, l = 2.8) => fio(c, [-1, -0.6, -0.2, 0.2, 0.6, 1].map((k) => { const p = em(s, k), z = em(Math.min(1, s + 0.02), k), h = (1 - k * k) * B.r * 0.2, L = Math.hypot(z[0] - p[0], z[1] - p[1]) || 1; return [p[0] + ((z[0] - p[0]) / L) * h, p[1] + ((z[1] - p[1]) / L) * h]; }), l, css(t.linha, a), ponto);
       if (m.punho) {
         for (const [s, k] of [[0.44, 1], [0.5, 1.15], [0.56, 0.9]]) prega(c, em(s, -dd * 0.2), em(s + (0.5 - s) * 0.4 + 0.01, dd * 0.4), em(s + (s - 0.5) * 0.5, dd * 1.02), w * k, t); // miolo do cotovelo
@@ -478,7 +516,7 @@
     bermuda: { ate: 0.47, raio: (r, s, i, R) => Math.max(r + 0.04 * H, R * mix(1.03, 0.88, i)) },
     short:   { ate: 0.27, raio: (r, s, i, R) => Math.max(r + 0.04 * H, R * mix(1.03, 1, i)) }
   };
-  function pernaCalca(G, R) { const k = CALCA[R.baixo]; return k ? parte(G.pts, 0, k.ate, (r, s, i) => k.raio(r, s, i, G.r)) : null; }
+  function pernaCalca(G, R) { const k = CALCA[R.baixo]; return k ? parte(G.pts, 0, R.baixo === 'calca' && R.calcado === 'bota' ? 0.82 : k.ate, (r, s, i) => k.raio(r, s, i, G.r)) : null; } // a calça entra na bota
   function anelPerna(c, G, R) { borda(c, G.pts, R.pele, { fimReto: true, fimAberto: true }); const q = pernaCalca(G, R); if (q) borda(c, q, R.tBaixo, { fimReto: barraReta(q) }); }
 
   /** pé descalço ou calçado: esferas apoiadas na sola, então serve de frente, de lado e no ar */
@@ -533,11 +571,14 @@
       if (dirU) { const a = em(0.03, 0.02, 0), b = em(0.3, 0.02, 0); if (Math.hypot(b.x - a.x, b.y - a.y) > 0.12 * P) fio(c, [P2(0.3, 0, 0), P2(0.31, 0.07, 0)], 4, css(tc.linha)); }
     }
     if (nu) {
-      for (let i = 0; i < 4; i++) { const s = -G.sinal * (0.079 - i * 0.052); lin(em(0.965 - i * 0.02, 0.03, s), em(0.92 - i * 0.02, 0.075, s), em(0.87 - i * 0.02, 0.1, s), 2.6, css(t.linha, 0.7)); }
-      for (let i = 0; i < 5; i++) { const s = -G.sinal * (0.105 - i * 0.052), r = [0.062, 0.046, 0.043, 0.04, 0.036][i], q = em([0.955, 0.965, 0.94, 0.91, 0.87][i], r * 1.55 + 0.012, s); c.fillStyle = css(M.C.unhas ? rgb(M.C.unhas) : mis(t.alta, [246, 196, 184], 0.5)); c.strokeStyle = css(t.linha, 0.65); c.lineWidth = 1.8; c.beginPath(); c.ellipse(q.x, q.y, r * 0.58 * P, r * 0.46 * P, 0, 0, TAU); c.fill(); c.stroke(); }
+      for (let i = 0; i < 4 && estilo !== 'chinelo'; i++) { const s = -G.sinal * (0.079 - i * 0.052); lin(em(0.965 - i * 0.02, 0.03, s), em(0.92 - i * 0.02, 0.075, s), em(0.87 - i * 0.02, 0.1, s), 2.6, css(t.linha, 0.7)); }
+      for (let i = 0; i < 5; i++) { const s = -G.sinal * (0.105 - i * 0.052), r = [0.062, 0.046, 0.043, 0.04, 0.036][i], q = em([0.955, 0.965, 0.94, 0.91, 0.87][i], r * 1.55 + 0.012, s); c.fillStyle = css(M.C.unhas ? rgb(M.C.unhas) : mis(t.alta, [246, 196, 184], 0.5)); c.strokeStyle = css(t.linha, 0.65); c.lineWidth = 1.8; c.beginPath(); c.ellipse(q.x, q.y, r * 0.38 * P, r * 0.3 * P, 0, 0, TAU); c.fill(); c.stroke(); }
       for (const s of perto) { const a = em(0.21, 0.36, s * 0.13); mancha(c, a.x - 2, a.y - 3, 0.07 * P, 0.07 * P, t.alta, 0.6); lin(em(0.15, 0.33, s * 0.13), em(0.2, 0.28, s * 0.15), em(0.27, 0.33, s * 0.13), 4, css(t.funda, 0.6)); } // osso do tornozelo
     }
-    if (estilo === 'chinelo') { const dd = em(0.84, 0.1, -G.sinal * 0.055); c.lineCap = 'round'; for (const s of [-1, 1]) { const f = em(0.42, 0.07, s * 0.15), m = em(0.64, 0.25, s * 0.09); for (const [cor, w0] of [[css(tc.linha), 0.095], [css(tc.base), 0.06], [css(tc.alta, 0.7), 0.014]]) { c.strokeStyle = cor; c.lineWidth = w0 * P; c.beginPath(); c.moveTo(f.x, f.y); c.quadraticCurveTo(m.x, m.y, dd.x, dd.y); c.stroke(); } } c.fillStyle = css(tc.linha); c.beginPath(); c.arc(dd.x, dd.y, 0.035 * P, 0, TAU); c.fill(); }
+    if (estilo === 'chinelo') { // tira em V: sai dos lados do pé e junta entre os dois primeiros dedos
+      const dd = em(0.83, 0.155, -G.sinal * 0.052); c.lineCap = 'round';
+      for (const [cor, w0] of [[css(tc.linha), 0.062], [css(tc.base), 0.038]]) { c.strokeStyle = cor; c.lineWidth = w0 * P; for (const s of perto) { const f = em(0.47, 0.085, s * 0.155), m = em(0.62, 0.27, s * 0.085); c.beginPath(); c.moveTo(f.x, f.y); c.quadraticCurveTo(m.x, m.y, dd.x, dd.y); c.stroke(); } }
+    }
   }
   /** prega em ângulos do corpo; não desenha o que está do outro lado */
   const sulco = (c, em, [a, m, b], w, t, k) => { const p = em(...a), q = em(...m), z = em(...b); if (q.z > 0.02 && (p.z > -0.35 || z.z > -0.35)) prega(c, p, q, z, w, t, k); };
@@ -564,8 +605,8 @@
     if (det === 'moletom') { const a = aoLongo(em, s * 1.02, 0, 1, 20), b = aoLongo(em, s * 1.36, 0, 1, 20); if (a.length > 3 && b.length > 3) { c.fillStyle = css(mis(t.alta, [250, 248, 240], 0.7), 0.95); tracado(c, [...a, ...b.reverse()], true); c.fill(); } }
     sulco(c, em, [[comprida ? 0.05 : 0.16, -s * 1.2], [comprida ? 0.1 : 0.3, -s * 0.4], [comprida ? 0.085 : 0.26, s * 0.3]], w, t, 0.8); sulco(c, em, [[comprida ? 0.11 : 0.34, -s * 1.2], [comprida ? 0.17 : 0.5, -s * 0.6], [comprida ? 0.16 : 0.48, 0]], w, t, 0.6);
     if (comprida) {
-      for (const [a, k] of [[[[0.465, -1.1], [0.5, -0.3], [0.485, 0.5]], 1], [[[0.535, 1.1], [0.56, 0.3], [0.545, -0.5]], 0.95], [[[0.435, 1], [0.46, 0.4], [0.452, -0.2]], 0.7], [[[0.6, -1], [0.62, -0.4], [0.612, 0.1]], 0.6], [[[0.48, 2.1], [0.505, 2.9], [0.49, 3.7]], 1], [[[0.52, 4.1], [0.54, 3.3], [0.53, 2.6]], 0.9],
-        [[[0.85, -1.2], [0.885, -0.2], [0.86, 0.8]], 0.75], [[[0.9, 1.3], [0.93, 0.3], [0.91, -0.7]], 0.95], [[[0.94, -1.2], [0.962, -0.2], [0.945, 0.6]], 0.7], [[[0.88, 2], [0.92, 2.9], [0.9, 3.9]], 0.8]]) sulco(c, em, a, w, t, k);
+      for (const [a, k] of [[[[0.47, -1.55], [0.505, -0.6], [0.49, 0.35]], 1], [[[0.54, 1.55], [0.56, 0.6], [0.545, -0.3]], 0.85], [[[0.49, Math.PI - 1.2], [0.51, Math.PI], [0.49, Math.PI + 0.9]], 0.9],
+        [[[0.89, -1.55], [0.925, -0.5], [0.9, 0.6]], 0.8], [[[0.945, 1.55], [0.96, 0.5], [0.94, -0.4]], 0.75]]) sulco(c, em, a, w, t, k);
     } else { sulco(c, em, [[0.72, -1.2], [0.8, -0.6], [0.93, -0.5]], w, t, 0.7); sulco(c, em, [[0.66, 0.2], [0.8, 0.5], [0.95, 0.4]], w * 0.9, t, 0.6); }
     if (det === 'social' && comprida) { const v = aoLongo(em, 0, 0.06, 0.985, 22); fio(c, v.map((p) => [p[0] - 3, p[1]]), 3, css(t.alta, 0.5)); fio(c, v, 3.4, css(t.funda, 0.75)); }
     if (det !== 'moletom') { fio(c, aoLongo(em, s * 1.3, 0.02, 0.98, 20), 3, css(t.linha, 0.6)); if (det === 'jeans') for (const f of [1.18, 1.42]) fio(c, aoLongo(em, s * f, 0.02, 0.98, 20), 2.6, css(linhaC, 0.85), PONTO); }
@@ -587,21 +628,32 @@
   }
   function perna(c, G, R, M, longe) {
     const T = longe ? escurece(R.pele, longe) : R.pele, tb = R.tBaixo && (longe ? escurece(R.tBaixo, longe) : R.tBaixo), q = pernaCalca(G, R), nua = R.calcado === 'descalco' || R.calcado === 'chinelo', eixos = Object.assign({ lado: G.sinal }, G.eixos);
-    if (!nua) pe(c, G, R, M, longe);
+    const bota = R.calcado === 'bota';
+    if (!nua && !bota) pe(c, G, R, M, longe);
     if (R.baixo !== 'calca' || nua) {
       if (nua) pe(c, G, R, M, longe);
       if (R.baixo !== 'calca') membro(c, G.pts, T, { some: [0.12, 0.3], emenda: true, fimReto: true, fimAberto: true }, () => relevoPerna(c, G, T, M));
-      if (!nua && R.baixo !== 'calca') { // o cano do calçado passa por cima do tornozelo
-        const tc = longe ? escurece(R.tCalcado, longe) : R.tCalcado, alto = R.calcado === 'bota' ? 0.74 : 0.95, qb = parte(G.pts, alto, 1, (r, s, i) => r + 0.03 * H * (R.calcado === 'bota' ? 1.4 : 0.6));
-        membro(c, qb, tc, { iniReto: true, fimReto: true, linha: 0 }, R.calcado === 'bota' ? () => detalhesBota(c, qb, eixos, tc, R.detCalcado) : null);
-        cano(c, G, tc, alto, R.calcado === 'bota' ? 0.042 : 0.018, R.calcado === 'tenis');
+      if (!nua && !bota && R.baixo !== 'calca') { // o cano do calçado passa por cima do tornozelo
+        const tc = longe ? escurece(R.tCalcado, longe) : R.tCalcado, qb = parte(G.pts, 0.95, 1, (r) => r + 0.018 * H);
+        membro(c, qb, tc, { iniReto: true, fimReto: true, linha: 0 });
+        cano(c, G, tc, 0.95, 0.018, R.calcado === 'tenis');
       }
     }
     if (q) {
       if (R.baixo !== 'calca') sombraEm(c, cadeia(G.pts, 0, false, true), cadeia(q, 0, false, barraReta(q)), T);
       membro(c, q, tb, { some: [0.12, R.baixo === 'calca' ? 0.3 : 0.6], emenda: true, fimReto: barraReta(q), estampa: R.eBaixo && (() => estampar(c, malhaCadeia(q, G.eixos), R.eBaixo)) }, () => detalhesCalca(c, G, q, tb, R));
-      if (R.calcado === 'bota' && R.baixo === 'calca') { const tc = longe ? escurece(R.tCalcado, longe) : R.tCalcado, qb = parte(G.pts, 0.72, 0.97, (r, s, i) => Math.max(r + 0.05 * H, G.r * mix(0.74, 0.4, i))); membro(c, qb, tc, { iniReto: true, fimReto: true, fimAberto: true }, () => detalhesBota(c, qb, eixos, tc, R.detCalcado)); }
     }
+    if (bota) calcarBota(c, G, R, M, longe, eixos);
+  }
+  /** bota inteira: o contorno do cano vai antes do pé, então os dois viram uma silhueta só */
+  function calcarBota(c, G, R, M, longe, eixos) {
+    const tc = longe ? escurece(R.tCalcado, longe) : R.tCalcado, sobre = R.baixo === 'calca' ? 0.05 : 0.036;
+    const qb = parte(G.pts, 0.74, 0.94, (r, s, i) => Math.max(r + sobre * H, G.r * mix(0.7, 0.42, i)));
+    borda(c, qb, tc, { iniReto: true });
+    pe(c, G, R, M, longe);
+    membro(c, qb, tc, { iniReto: true, linha: 0 }, () => detalhesBota(c, qb, eixos, tc, R.detCalcado));
+    const a = qb[0], v = direcao2(a, qb[4]), n = [-v[1], v[0]], r = a.r + LINHA / 2;
+    c.strokeStyle = css(tc.linha); c.lineWidth = LINHA; c.lineCap = 'round'; c.beginPath(); c.moveTo(a.x + n[0] * r, a.y + n[1] * r); c.quadraticCurveTo(a.x + v[0] * r * 0.35, a.y + v[1] * r * 0.35, a.x - n[0] * r, a.y - n[1] * r); c.stroke();
   }
   function cano(c, G, t, alto, mais, meia) { // boca do calçado: linha do cano (e a meia, no tênis)
     const q = parte(G.pts, alto, 1, (r) => r + mais * H), a = q[0], v = direcao2(a, q[4]), n = [-v[1], v[0]], r = a.r;
@@ -680,8 +732,22 @@
       g.forEach(([X, Y], i) => { X *= sx; const y = Y + D.m.sobe - 112, r = [X * Math.cos(a) - y * Math.sin(a), X * Math.sin(a) + y * Math.cos(a) + 106].map((v) => v * 1.2); if (i) p.lineTo(...r); else p.moveTo(...r); }); p.closePath();
       c.clip(p, 'evenodd');
     }
-    Rosto.desenhar(c, k, Object.assign({}, F, { semTronco: true }), { vista: D.vista, lado: D.lado });
+    if (D.costas) nuca(c, F, D.m); else Rosto.desenhar(c, k, Object.assign({}, F, { semTronco: true }), { vista: D.vista, lado: D.lado });
     c.restore();
+  }
+
+  /** cabeça vista de trás, nas unidades do rosto (dentro da transformação de cabeca) */
+  function nuca(c, F, m) {
+    const topo = -(6 + m.cr - m.sobe) * 1.2, base = m.q * 1.2 * 0.92, alt = base - topo, rx = metadeCab(F) * 0.9, cy = topo + alt * 0.48, pele = tonsPele(rgb(F.pele)), cab = tons(F.cabelo || '#33211a'), careca = /careca/.test(F.penteado || ''), curto = /raspado|degrade/.test(F.penteado || ''), comprido = /longo|chanel|trancas|rabo/.test(F.penteado || '');
+    const oval = (x, y, a, b, t, cor) => { c.beginPath(); c.ellipse(x, y, a, b, 0, 0, TAU); c.fillStyle = css(cor || t.base); c.fill(); c.strokeStyle = css(t.linha); c.lineWidth = 7; c.stroke(); };
+    for (const s of [-1, 1]) oval(s * rx * 0.99, cy + alt * 0.06, rx * 0.15, alt * 0.1, pele);
+    oval(0, cy, rx, alt * 0.48, pele);
+    if (careca) return;
+    c.save(); c.beginPath(); c.ellipse(0, cy, rx * 1.04, alt * 0.5, 0, 0, TAU); c.clip();
+    c.fillStyle = css(cab.base, curto ? 0.85 : 1); c.beginPath(); c.ellipse(0, topo + alt * 0.2, rx * 1.5, alt * (comprido ? 0.95 : 0.6), 0, 0, TAU); c.fill(); c.restore();
+    c.strokeStyle = css(cab.linha); c.lineWidth = 7; c.beginPath(); c.ellipse(0, cy, rx * 1.02, alt * 0.49, 0, Math.PI, TAU); c.stroke();
+    if (comprido) oval(0, base + alt * 0.04, rx * (/longo/.test(F.penteado) ? 0.8 : 0.3), alt * 0.24, cab);
+    if (!curto) for (const s of [-0.45, 0, 0.45]) risco(c, [s * rx * 0.3, topo + alt * 0.1], [s * rx * 1.3, cy - alt * 0.05], [s * rx, cy + alt * 0.22], 9, css(cab.funda, 0.5));
   }
 
   // ------------------------------------------------------------ acessórios do corpo
@@ -753,7 +819,7 @@
     // cabeça: topo do crânio e inclinação vêm das juntas; o tamanho é sempre o mesmo
     const m = medidasCabeca(F, k), eixoCab = unit(sub(J.fim_Head, J.Head), unit(sub(J.fim_Head, M.N), M.sobe)), plano = Math.hypot(eixoCab.x, eixoCab.y), dc = plano > 0.15 ? [eixoCab.x / plano, eixoCab.y / plano] : [0, -1];
     const lado = M.frente.x < -0.1 ? -1 : 1, deLado = vista !== 'frente' && !!pega('Perfil', './perfil.js'), cenCab = [J.fim_Head.x - eixoCab.x * H * 0.5, J.fim_Head.y - eixoCab.y * H * 0.5];
-    const D = { m, topo: [cenCab[0] + dc[0] * H * 0.5, cenCab[1] + dc[1] * H * 0.5], ang: Math.atan2(dc[0], -dc[1]), vista: deLado ? vista : 'frente', lado };
+    const D = { m, topo: [cenCab[0] + dc[0] * H * 0.5, cenCab[1] + dc[1] * H * 0.5], ang: Math.atan2(dc[0], -dc[1]), vista: deLado ? vista : 'frente', lado, costas: M.frente.z < -0.4 && M.sobe.y < -0.4 };
     if (!deLado) k.cab_giro = lim((+k.cab_giro || 0) + (vista === 'frente' ? 0 : vista === 'perfil' ? 1 : 0.62) * lado, -1, 1);
     k.cab_incl = lim((+k.cab_incl || 0) - (Math.abs(eixoCab.z) > 0.25 && vista !== 'perfil' ? eixoCab.z * 0.8 : 0), -1, 1);
 
@@ -802,9 +868,9 @@
     const dob = dobra, G = GOLAS[R.cima], fimV = mix({ camiseta: 1.05, camisa: 1.09, regata: 1.03, casaco: 1.24, vestido: 0.74 }[R.cima], R.cima === 'vestido' ? 0.74 : 1.02, dob), folga = { camiseta: 0.03, camisa: 0.035, regata: 0.02, casaco: 0.075, vestido: 0.025 }[R.cima];
     const golaA = Math.max(an * G[0], an + 0.015), golaDesce = (fi) => { const q = Math.cos(fi); return q > 0 ? G[1] * Math.pow(q, G[2]) * (M.jovem ? 0.75 : 1) : (R.cima === 'regata' ? 0.12 : 0.02) * q * q; };
     // o pano solto cai reto do alto da barriga; por dentro da calça, junta no cinto
-    const cai = 0.7, frCai = M.fr(cai), solta = R.cima !== 'vestido' && !R.dentro, junta = (v) => (R.dentro ? 0.03 * Math.pow(lim((v - 0.84) / 0.11), 2) - 0.022 * Math.exp(-(((v - 0.84) / 0.07) ** 2)) : 0);
+    const cai = 0.7, frCai = M.fr(cai), solta = R.cima !== 'vestido' && !R.dentro && M.sobe.y < -0.85, junta = (v) => (R.dentro ? 0.03 * Math.pow(lim((v - 0.84) / 0.11), 2) - 0.022 * Math.exp(-(((v - 0.84) / 0.07) ** 2)) : 0);
     const largura = (v) => (R.cima === 'regata' && v < 0.34 ? mix(Math.max(golaA + 0.05, M.aj - C.bracoEsp * 0.44), M.A(0.34), Math.pow(lim((v - 0.12) / 0.22), 2)) : M.A(v));
-    const med = (v) => [largura(v) - junta(v), (solta && v > cai ? Math.max(M.fr(v), frCai - (v - cai) * (0.1 + 0.95 * Math.min(C.barriga, 0.5))) : M.fr(v)) - junta(v), M.tr(v) - junta(v)];
+    const med = (v) => [largura(v) - junta(v), (solta && v > cai ? Math.max(M.fr(v), frCai - (v - cai) * (0.1 + 0.95 * Math.min(C.barriga, 0.5)) - 1.5 * Math.pow(Math.max(0, v - cai - 0.08), 2) * Math.min(C.barriga * 3, 1)) : M.fr(v)) - junta(v), M.tr(v) - junta(v)];
     const pecas = { de: 0.03, ate: R.dentro ? 0.95 : fimV, folga, medidas: med, gola: { v: alto * (R.cima === 'regata' ? 0.3 : R.cima === 'vestido' ? 0.45 : 0.8), a: golaA, f: golaA * (R.cima === 'regata' || R.cima === 'vestido' ? 0.74 : 0.86), desce: golaDesce }, barra: R.cima === 'vestido' ? 0.03 : R.dentro ? 0.02 : 0.055, aberta: R.cima === 'vestido', ombros: R.cima === 'regata' || R.tManga !== R.tCima ? null : ombros };
     if (e1) pecas.estampa = () => {
       const g = malhaTronco(M, pecas); if (corrida) { estampar(c, g, corrida); return; }
@@ -864,9 +930,9 @@
     if (C.tipo === 'forte') for (const s of [-1, 1]) { dobra3([0.31, s * 0.08], [0.385, s * 0.55], [0.27, s * 1.05], 1, W * 1.1); const p = em(0.23, s * 0.5); if (p.z > 0.1) mancha(c, p[0] - 5, p[1] - 5, 0.24 * H, 0.18 * H, t.luz, 0.6 * kl); }
     if (C.tipo === 'gordo') for (const s of [-1, 1]) { dobra3([0.46, s * 1.5], [0.5, s * 1.1], [0.475, s * 0.6], 0.95); dobra3([0.34, s * 0.15], [0.39, s * 0.55], [0.33, s * 1], 0.7); }
     for (const s of [-1, 1]) { // tecido puxado da axila, cintura e costas
-      dobra3([0.2, s * 1.35], [0.3, s * 0.95], [0.34, s * 0.55], 0.8); dobra3([0.26, s * 1.45], [0.39, s * 1.1], [0.45, s * 0.8], 0.95); dobra3([0.31, s * 1.5], [0.47, s * 1.3], [0.55, s * 1.05], 0.75);
-      dobra3([0.24, s * 1.9], [0.34, s * 2.2], [0.4, s * 2.6], 0.8); dobra3([0.62, s * 2.1], [0.67, s * 2.6], [0.66, s * 3.1], 0.85); dobra3([0.74, s * 2], [0.78, s * 2.6], [0.755, s * 3.1], 0.8);
-      if (R.cima !== 'casaco' && bg < 0.25) { dobra3([0.6, s * 1.45], [0.66, s * 1.05], [0.64, s * 0.6], 0.9); dobra3([0.7, s * 1.5], [0.745, s * 1.15], [0.725, s * 0.75], 0.75); }
+      dobra3([0.2, s * 1.35], [0.3, s * 0.95], [0.34, s * 0.55], 0.8); dobra3([0.26, s * 1.45], [0.39, s * 1.1], [0.45, s * 0.8], 0.95); 
+      dobra3([0.62, s * 2.1], [0.67, s * 2.6], [0.66, s * 3.1], 0.85); dobra3([0.74, s * 2], [0.78, s * 2.6], [0.755, s * 3.1], 0.8);
+      if (R.cima !== 'casaco' && bg < 0.25) dobra3([0.66, s * 1.55], [0.71, s * 1.05], [0.68, s * 0.55], 0.95);
       if (R.cima !== 'vestido' && !R.dentro) { dobra3([0.82, s * 1.45], [0.9, s * 1.05], [0.87, s * 0.5], 1); dobra3([0.93, s * 1.4], [0.97, s * 1.1], [0.95, s * 0.75], 0.7); }
       if (R.cima !== 'regata') { fio(c, [em(-0.02, s * 1.25), em(0.03, s * 1.35)], 3, css(t.linha, 0.4)); }
       linha(col(s * 1.62, 0.34, o.ate), 2.8, css(t.linha, 0.45)); // costura do lado

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Corpo em movimento</title>
+<style>
+body{margin:0;font:14px system-ui,sans-serif;background:#1d232b;color:#eee}
+header{padding:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
+label{display:flex;flex-direction:column;font-size:12px;color:#aab}
+select,input,button{font:14px system-ui;padding:4px;background:#2c343f;color:#eee;border:1px solid #475;border-radius:5px}
+input[type=number]{width:70px}
+main{padding:10px;display:flex;flex-direction:column;gap:8px;align-items:center}
+canvas{background:#c9c2b2;border-radius:10px;max-width:100%;height:auto}
+#linha{width:100%;font:12px monospace;color:#9cb;word-break:break-word}
+</style></head><body>
+<header id="barra"></header>
+<main><canvas id="tela" width="720" height="820"></canvas><div id="linha"></div></main>
+<script src="rosto.js"></script><script src="acessorios.js"></script><script src="perfil.js"></script><script src="corpo-kit.js"></script><script src="kit.js"></script><script src="maos.js"></script><script src="corpo.js"></script><script src="pose.js"></script><script src="animar.js"></script><script src="expressoes.js"></script><script src="motor.js"></script><script src="../movimento-humano/dados.js"></script>
+<script>
+const $ = (id) => document.getElementById(id), q = new URLSearchParams(location.search);
+if (!window.MOVIMENTOS) $('linha').textContent = 'Não achei os movimentos: falta a pasta movimento-humano ao lado desta.';
+else {
+  const listas = {
+    movimento: MOVIMENTOS.clipes.map((c) => [c.id, c.categoria + ': ' + c.id.replace(/-/g, ' ')]), vista: [['frente', 'frente'], ['tres_quartos', '3/4'], ['perfil', 'perfil']],
+    expressao: [['', 'neutro']].concat(EXPRESSOES.map((e) => [e.id, e.nome_pt])), idade: Object.keys(Kit.IDADES).map((v) => [v, Kit.IDADES[v].nome]), sexo: [['f', 'feminino'], ['m', 'masculino']],
+    corpo: ['', 'magro', 'medio', 'gordo', 'forte', 'barrigudo', 'curvado'].map((v) => [v, v || '(sorteio)']),
+    cima: ['', 'camiseta', 'camisa', 'regata', 'vestido', 'casaco'].map((v) => [v, v || '(sorteio)']), baixo: ['', 'calca', 'bermuda', 'saia', 'short'].map((v) => [v, v || '(sorteio)']), calcado: ['', 'tenis', 'sapato', 'chinelo', 'bota', 'descalco'].map((v) => [v, v || '(sorteio)'])
+  };
+  const padrao = { movimento: 'andar-normal', vista: 'tres_quartos', idade: 'adulto', sexo: 'f' }, est = {};
+  const campo = (nome, el) => { const l = document.createElement('label'); l.textContent = nome; l.appendChild(el); $('barra').appendChild(l); return el; };
+  for (const nome in listas) {
+    const s = campo(nome, document.createElement('select'));
+    for (const [v, t] of listas[nome]) s.add(new Option(t, v));
+    s.value = q.get(nome) || padrao[nome] || ''; est[nome] = s.value; s.onchange = () => { est[nome] = s.value; t0 = performance.now(); refaz(); };
+  }
+  const sem = campo('semente', document.createElement('input')); sem.type = 'number'; sem.value = q.get('semente') || 1; sem.onchange = () => refaz();
+  const parado = campo('andar no lugar', document.createElement('input')); parado.type = 'checkbox'; parado.checked = true;
+  let F, t0 = performance.now();
+  function refaz() {
+    const roupa = {}; for (const p of ['cima', 'baixo', 'calcado']) if (est[p]) roupa[p] = est[p];
+    const o = { idade: est.idade, sexo: est.sexo, semente: +sem.value };
+    if (est.corpo) o.corpo = est.corpo; if (Object.keys(roupa).length) o.roupa = roupa;
+    F = Kit.criar(o);
+    $('linha').textContent = 'const F = Kit.criar(' + JSON.stringify(o) + ');  Animar.desenhar(ctx, F, MOVIMENTOS, "' + est.movimento + '", t, { vista: "' + est.vista + '" });';
+  }
+  refaz();
+  const c = $('tela').getContext('2d');
+  (function quadro() {
+    const t = +(q.get('t') || (performance.now() - t0) / 1000), e = EXPRESSOES.find((x) => x.id === est.expressao), clipe = MOVIMENTOS.clipes.find((x) => x.id === est.movimento);
+    const tc = clipe.laco ? t : t % (clipe.quadros.length / MOVIMENTOS.fps + 0.8); // ação única: repete depois de uma pausa
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 720, 820); c.translate(360, 760); c.scale(0.3, 0.3);
+    Animar.desenhar(c, F, MOVIMENTOS, est.movimento, tc, { vista: est.vista, noLugar: parado.checked, canais: e ? e.canais : {} });
+    requestAnimationFrame(quadro);
+  })();
+}
+</script></body></html>

@@ -96,4 +96,17 @@ Pontos fracos: o moicano tem crista pequena e o bebê ainda lembra um adulto peq
 
 Regras do usuário: dentes diferentes entre os personagens; boca sem dentes em grade; variar conforme a idade.
 
-Limites: só cabeça e gola, de frente ou pouco virada; não há óculos, chapéu nem outros acessórios.
+A cabeça sozinha (`Rosto.desenhar`) serve para close. Corpo inteiro: seção 9. Óculos e chapéus vêm de `acessorios.js`.
+
+## 9. Corpo inteiro e movimento
+
+`corpo.html` é o visor: escolhe movimento, vista, expressão e personagem, e escreve a linha de código.
+
+Scripts, nesta ordem: `rosto.js acessorios.js perfil.js corpo-kit.js kit.js maos.js corpo.js pose.js animar.js` e `../movimento-humano/dados.js`.
+
+- Parado: `Corpo.desenhar(ctx, ficha, Corpo.parado(ficha, vista), {vista, canais})`.
+- Em movimento: `Animar.desenhar(ctx, ficha, MOVIMENTOS, clipId, t, {vista, noLugar, canais})`. Origem = chão; 400 unidades = uma cabeça. `vista`: `frente`, `tres_quartos`, `perfil`. `noLugar: true` prende o quadril (esteira); sem ele o personagem anda pela tela.
+- `canais` são os do motor de expressão (seção 2), então rosto e corpo rodam no mesmo `t`.
+- Roupa e acessórios vão em `Kit.criar`: `roupa: {cima, baixo, calcado, corCima, corBaixo, estampa}`, `corpo` (`magro`, `medio`, `gordo`, `forte`, `barrigudo`, `curvado`), `acessorios`, `pose`.
+
+Limites: não há cadeira nem outros objetos (quem senta parece flutuar); dedos quase parados; quem vira de costas no movimento continua mostrando o rosto; movimentos deitados e no chão não foram conferidos.
